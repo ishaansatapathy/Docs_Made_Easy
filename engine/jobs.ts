@@ -1,17 +1,41 @@
 // Work that takes longer than one request: who is working on what right now. It lives in the memory of this server.
+import { AiError } from './ai';
 import type { Progress } from './write';
 
 interface Job { progress: Progress; done: Promise<unknown> }
-const place = globalThis as { docsJobs?: Map<string, Job> };
+interface Lane { running: number; waiting: (() => void)[] }
+type Name = keyof typeof LANES;
+/** So much of one kind runs at the same time. All others wait in line, so that many visitors at once make it slower, but never break it. */
+const LANES = { docs: 3, voice: 3, write: 8 };
+/** A line longer than this would only make people wait for nothing. */
+const LINE = 200;
+const place = globalThis as { docsJobs?: Map<string, Job>; docsLanes?: Record<Name, Lane> };
 const jobs = (place.docsJobs ??= new Map<string, Job>());
+const lanes = (place.docsLanes ??= Object.fromEntries(Object.keys(LANES).map((n) => [n, { running: 0, waiting: [] }])) as unknown as Record<Name, Lane>);
+const laneOf = (key: string): Name => (/^(docs|voice) /.exec(key)?.[1] as Name | undefined) ?? 'write';
 
 export const running = (key: string): Progress | undefined => jobs.get(key)?.progress;
 /** Starts a work. Whoever asks for the same while it runs gets the one that runs. */
 export function start(key: string, work: (say: (p: Progress) => void) => Promise<unknown>): Promise<unknown> {
   const old = jobs.get(key);
   if (old) return old.done;
+  const name = laneOf(key);
+  const lane = lanes[name];
+  if (lane.waiting.length >= LINE) throw new AiError('Very many people are learning right now. Try again in a minute.', 'busy');
   const job: Job = { progress: { steps: [], doing: 'waiting' }, done: Promise.resolve() };
   jobs.set(key, job);
-  job.done = work((p) => void (job.progress = p)).finally(() => jobs.delete(key));
+  const run = async (): Promise<unknown> => {
+    if (lane.running < LANES[name]) lane.running++;
+    else await new Promise<void>((go) => lane.waiting.push(go));
+    try {
+      return await work((p) => void (job.progress = p));
+    } finally {
+      // The next one takes the place, or it is free.
+      const next = lane.waiting.shift();
+      if (next) next();
+      else lane.running--;
+    }
+  };
+  job.done = run().finally(() => jobs.delete(key));
   return job.done;
 }
