@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { backup, DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { plain, type Section } from './types';
 
 export type State = 'reading' | 'ready' | 'failed';
@@ -42,6 +42,7 @@ create index if not exists pages_url on pages (url);
 create table if not exists links (link text primary key, doc text not null) without rowid;
 create table if not exists noise (doc text primary key, lines text not null) without rowid;
 create table if not exists counts (day text not null, what text not null, name text not null, n int not null, primary key (day, what, name)) without rowid;
+create index if not exists talks_known on talks (lesson, hash, state, lang, style);
 create table if not exists voices (doc text primary key, most int not null, used int not null) without rowid;
 create virtual table if not exists words using fts5 (text, section unindexed, doc unindexed, tokenize = 'porter unicode61');
 `;
@@ -58,6 +59,15 @@ export class Store {
   }
   close(): void {
     this.db.close();
+  }
+  /** Whether the database can be read and written. */
+  async works(): Promise<boolean> {
+    this.run("insert or replace into counts (day, what, name, n) values ('', 'alive', '', ?)", Math.round(Date.now() / 1000));
+    return true;
+  }
+  /** A whole copy in one file, while everybody goes on working. */
+  async copyTo(file: string): Promise<void> {
+    await backup(this.db, file);
   }
   private all<T>(sql: string, ...values: SQLInputValue[]): T[] {
     return this.db.prepare(sql).all(...values) as T[];
@@ -236,12 +246,13 @@ export class Store {
 const COMMON = new Set('the a an is are was were be been do does did how what why when where which who to of in on for and or not with it its this that these those can could should would will my your i you we they there from as at by if so kya hai ka ki ke ko kaise kyun kab kahan aur mein me se ye yeh wo woh hota hoti hote karna karta kare'.split(' '));
 
 const place = globalThis as { docsStore?: Store };
-/** The one store of this program. ENGINE_DATA names another folder, for tests. */
+/** Where the database and the recordings are. ENGINE_DATA names another folder, for tests and for servers. */
+export const home = (): string => process.env.ENGINE_DATA || join(process.cwd(), 'data');
+/** The one store of this program. */
 export function store(): Store {
   if (!place.docsStore) {
-    const folder = process.env.ENGINE_DATA || join(process.cwd(), 'data');
-    mkdirSync(folder, { recursive: true });
-    place.docsStore = new Store(join(folder, 'docs.db'));
+    mkdirSync(home(), { recursive: true });
+    place.docsStore = new Store(join(home(), 'docs.db'));
   }
   return place.docsStore;
 }
