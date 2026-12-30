@@ -61,7 +61,7 @@ export async function call<T>(path: string, { json, file, ai, key }: { json?: ob
       headers: { 'x-reader': reader(), ...(json ? { 'content-type': 'application/json' } : {}), ...(key ? { 'x-ai-key': key } : {}), ...(mine ? { 'x-ai-company': mine.company, 'x-ai-key': mine.key, 'x-ai-model': mine.model } : {}) },
     });
   } catch {
-    throw new Trouble('There is no connection right now.');
+    throw new Trouble('There is no connection right now.', 'net');
   }
   const answer = await res.json().catch(() => ({ error: 'Something went wrong. Try again.' })) as T & { error?: string; kind?: string };
   if (!res.ok) throw new Trouble(answer.error ?? 'Something went wrong. Try again.', answer.kind);
@@ -76,14 +76,23 @@ export function useLive<T>(path: string | undefined, busy: (now: T) => boolean):
     if (!path) return;
     let gone = false;
     let timer = 0;
+    let [tries, lost] = [0, 0];
+    /** Often at the beginning, then slower: a long work is not faster if everybody asks all the time. Nobody looks at a hidden page. */
+    const later = (): void => {
+      timer = window.setTimeout(() => void ask(), (document.hidden ? 5000 : Math.min(4000, 1100 * 1.05 ** tries++)) * (0.9 + Math.random() / 5));
+    };
     const ask = async (): Promise<void> => {
       try {
         const now = await call<T>(path);
         if (gone) return;
+        lost = 0;
         setGot({ path, now });
-        if (busy(now)) timer = window.setTimeout(() => void ask(), 1100);
+        if (busy(now)) later();
       } catch (e) {
-        if (!gone) setGot({ path, trouble: e as Trouble });
+        if (gone) return;
+        // A phone in a train is without a net for a moment. That is not the end.
+        if ((e as Trouble).kind === 'net' && ++lost < 5) return later();
+        setGot({ path, trouble: e as Trouble });
       }
     };
     void ask();
