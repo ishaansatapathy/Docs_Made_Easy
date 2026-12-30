@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { after, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { answer, answered, answerId } from '@/engine/doubt';
-import { aiOf, fail, reply, Wish } from '@/engine/http';
+import { aiOf, fail, lessonFor, reply, Wish } from '@/engine/http';
 import { running, start } from '@/engine/jobs';
 import { store, type TalkRow } from '@/engine/store';
 import { follow } from '@/engine/voice';
@@ -14,7 +14,7 @@ const Question = Wish.extend({ lesson: z.string().max(40), question: z.string().
 export function POST(req: NextRequest, ctx: RouteContext<'/api/docs/[id]/ask'>): Promise<Response> {
   return reply(req, async () => {
     const { lesson: from, question, style, lang } = Question.parse(await req.json());
-    const lesson = await store().lesson(from);
+    const lesson = await lessonFor(req, from);
     if (!lesson || lesson.doc !== (await ctx.params).id) return fail(404, 'We do not have this lesson.');
     const shared = await answerId(store(), { question, lesson, style, lang });
     await store().count('answer asked');

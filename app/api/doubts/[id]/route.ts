@@ -1,7 +1,8 @@
 import type { NextRequest } from 'next/server';
-import { fail, reply, wish } from '@/engine/http';
+import { docFor, fail, reply, wish } from '@/engine/http';
 import { running } from '@/engine/jobs';
 import { store } from '@/engine/store';
+import type { Answered } from '@/engine/doubt';
 
 /** The answer to a doubt, or how far it is. */
 export function GET(req: NextRequest, ctx: RouteContext<'/api/doubts/[id]'>): Promise<Response> {
@@ -11,6 +12,7 @@ export function GET(req: NextRequest, ctx: RouteContext<'/api/doubts/[id]'>): Pr
     const progress = running(id);
     if (progress) return Response.json({ state: 'writing', ...progress });
     const row = id.startsWith('doubt-') ? await store().talk(id, lang, style) : undefined;
-    return row ? Response.json({ state: row.state, note: row.note, talk: row.talk }) : fail(404, 'We do not have this answer.');
+    const of = (row?.talk as Answered | undefined)?.doc;
+    return row && (!of || (await docFor(req, of))) ? Response.json({ state: row.state, note: row.note, talk: row.talk }) : fail(404, 'We do not have this answer.');
   });
 }

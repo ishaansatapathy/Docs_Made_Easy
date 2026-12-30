@@ -40,6 +40,8 @@ const RATES = {
   ours: [15, 2],
   /** Tries an AI key. Stolen keys are tried in long lists. */
   key: [10, 30],
+  /** Signs in. */
+  login: [15, 60],
 } as const satisfies Record<string, readonly [once: number, hour: number]>;
 export type Work = keyof typeof RATES;
 

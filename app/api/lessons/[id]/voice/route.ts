@@ -1,5 +1,5 @@
 import { after, type NextRequest } from 'next/server';
-import { aiOf, allow, fail, readerOf, reply, wish } from '@/engine/http';
+import { aiOf, allow, docFor, fail, lessonFor, readerOf, reply, wish } from '@/engine/http';
 import { store } from '@/engine/store';
 import { scriptOf, speak, voiceOf } from '@/engine/voice';
 import { written } from '@/engine/write';
@@ -8,8 +8,15 @@ type Context = RouteContext<'/api/lessons/[id]/voice'>;
 type Script = Awaited<ReturnType<typeof scriptOf>>;
 async function script(req: NextRequest, ctx: Context): Promise<Script | undefined> {
   const { style, lang } = wish(req);
-  const lesson = await store().lesson((await ctx.params).id);
-  const row = lesson && (await written(store(), lesson, style, lang, readerOf(req)));
+  const { id } = await ctx.params;
+  // The answer to a question is a small lesson of its own.
+  if (id.startsWith('doubt-')) {
+    const answer = await store().talk(id, lang, style);
+    const s = answer?.state === 'ready' ? await scriptOf(store(), answer) : undefined;
+    return s?.doc && (await docFor(req, s.doc)) ? s : undefined;
+  }
+  const lesson = await lessonFor(req, id);
+  const row = lesson && (await written(store(), lesson, style, lang, await readerOf(req)));
   return row?.state === 'ready' ? scriptOf(store(), row) : undefined;
 }
 const nothing = (): Response => fail(404, 'This lesson is not written yet.');
@@ -28,7 +35,7 @@ export function POST(req: NextRequest, ctx: Context): Promise<Response> {
     if (!s) return nothing();
     const now = await voiceOf(store(), s);
     if (now.state !== 'none' || !now.may) return Response.json(now);
-    allow(req, 'voice');
+    await allow(req, 'voice');
     // Only Hinglish needs the AI. A missing key is said now, not after the credits are gone.
     const ai = s.lang === 'hi' ? await aiOf(req) : undefined;
     const work = speak(store(), s, () => ai!);

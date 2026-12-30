@@ -15,7 +15,7 @@ export function POST(req: NextRequest): Promise<Response> {
   return reply(req, async () => {
     const { company } = z.object({ company: z.string() }).parse(await req.json());
     if (!isCompany(company) || (company === 'ollama' && !LOCAL)) throw new AiError('We do not know this AI.', 'key');
-    allow(req, 'key');
+    await allow(req, 'key');
     return Response.json({ models: await models(company, req.headers.get('x-ai-key') ?? '') });
   });
 }

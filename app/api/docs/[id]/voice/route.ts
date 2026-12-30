@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
-import { allow, fail, reply, wish } from '@/engine/http';
+import { allow, docFor, fail, maySpend, reply, wish } from '@/engine/http';
 import { store } from '@/engine/store';
 import { agree, docsVoice } from '@/engine/voice';
 
@@ -13,7 +13,10 @@ export function GET(req: NextRequest, ctx: Context): Promise<Response> {
   return reply(req, async () => {
     const { id } = await ctx.params;
     const { style, lang } = wish(req);
-    return (await store().doc(id))?.state === 'ready' ? Response.json(await docsVoice(store(), id, style, lang)) : nothing();
+    if ((await docFor(req, id))?.state !== 'ready') return nothing();
+    const now = await docsVoice(store(), id, style, lang);
+    // Whoever may not decide is not asked.
+    return Response.json(now.state === 'ask' && !(await maySpend(req)) ? { state: 'off' } : now);
   });
 }
 /** The answer to this one question: so many credits at most. 0 means that nothing more is recorded. */
@@ -22,7 +25,9 @@ export function POST(req: NextRequest, ctx: Context): Promise<Response> {
     const { id } = await ctx.params;
     const { style, lang } = wish(req);
     const { most } = Yes.parse(await req.json());
-    if (most) allow(req, 'voice');
-    return (await store().doc(id))?.state === 'ready' ? Response.json(await agree(store(), id, style, lang, most)) : nothing();
+    if ((await docFor(req, id))?.state !== 'ready') return nothing();
+    if (!(await maySpend(req))) return fail(403, 'Only the owner of this site can decide about the voice.');
+    if (most) await allow(req, 'voice');
+    return Response.json(await agree(store(), id, style, lang, most));
   });
 }
