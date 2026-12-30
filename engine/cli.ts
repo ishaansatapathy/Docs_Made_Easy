@@ -1,14 +1,19 @@
-// The engine from the command line: npm run docs -- <link or file>
+// The engine from the command line: npm run docs -- <link or file>, or npm run docs -- --stats
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { begin } from './ingest';
 import { coverage } from './map';
 import { Refused } from './net';
+import { stats } from './stats';
 import { store } from './store';
 
 const [what, ...flags] = process.argv.slice(2);
 if (!what) throw new Error('Give a link or a file.');
 const db = store();
+if (what === '--stats') {
+  console.log(await stats(db));
+  process.exit();
+}
 const start = Date.now();
 try {
   const { id, go } = await begin(db, existsSync(what) ? { file: { name: basename(what), data: readFileSync(what) } } : { link: what });

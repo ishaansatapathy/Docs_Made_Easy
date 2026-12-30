@@ -7,11 +7,38 @@ A link or a file goes in, lessons come out: a voice that explains, and a board t
 3. **Write** (`prompt`, `ai`, `talk`, `write`): an AI gets the blocks of one lesson and one way of teaching from `teaching/`. It gives back what is said, and for every step a list of what is drawn.
 4. **Check** (`check`): plain rules, no AI. Is every block taught? Is every number and name from the docs? Can it be spoken and drawn? Mistakes go back to the writer, two times at most.
 5. **Draw** (`layout`, `widths`, `timing`): our own code finds the places, so nothing lies on something else. Everything appears on the word that names it.
-6. **Speak** (`voice`): recorded only after a click, with the price shown before.
+6. **Speak** (`voice`): recorded only if somebody has said yes, once for all lessons of the docs. That answer is a total of credits (`voices` in the database), and it is never crossed.
 7. **Answer** (`doubt`): a question is looked up in the docs, and the answer is a short lesson from these places, with links to them.
+
+## What is shared
+
+Reading docs takes no AI. Lessons, voices and answers cost money, so each is made once and then belongs to everybody.
+
+- **Docs**: any link into docs that we have opens them at once, without a look at the website. After a day the changed pages are read behind the scenes. If the website is broken, the saved docs stay.
+- **Lessons**: shared only if the checks find nothing wrong and the AI is one that everybody knows (`trusted`, `good` in `write`). All others, and all failures, are only seen by the reader who made them.
+- **Answers**: the same question about the same text gets the saved answer (`same`, `answerId` in `doubt`). If the docs change there, it is asked again.
+- **Nothing that cost money is ever thrown away.** Only small notes in memory are forgotten, the oldest first (`Recent` in `limits`).
+
+`npm run docs -- --stats` shows how much of it was there already, and which lessons are opened most.
+
+## Limits
+
+- `limits`: how much new work one visitor may start. Opening what is saved is always free. It trusts the last address in `x-forwarded-for`, so online there has to be a proxy in front.
+- `jobs`: at most 8 lessons, 3 docs and 3 voices at the same time, all others wait in line.
+- The daily limits stand in the database, so a restart does not reset them.
+
+## More than one server
+
+One server and one file are enough for the start. For more servers these parts have to change, and nothing else:
+
+1. `store`: Postgres instead of the file. All functions are async already, and everything that is counted is one single step.
+2. `jobs`: a queue that all servers share. Today two servers could write the same lesson twice.
+3. `limits`: the buckets in Redis. Today every server counts alone.
+4. `data/voice`: a file storage with a CDN. The names never change their content, so they can be kept forever.
 
 ## Commands
 
+- `npm run docs -- --stats`: what was opened, written and saved in the last 30 days
 - `npm run docs -- <link or file> --map`: reads docs and shows the chapters and lessons
 - `npm test`: all tests, without internet and without AI
 
