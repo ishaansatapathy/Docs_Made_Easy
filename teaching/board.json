@@ -1,0 +1,5 @@
+{
+  "about": "How full their boards are, counted on 299 boards from their public lectures (medians). The engine keeps to these numbers.",
+  "story": { "tool": "Excalidraw", "boards": 121, "boxes": 3, "labels": 9, "words_in_a_label": 1, "most_words_in_a_label": 3, "colours": 3 },
+  "problem": { "tool": "Eraser", "boards": 178, "boxes": 4, "labels": 10, "words_in_a_label": 2, "most_words_in_a_label": 3, "colours": 2, "labels_with_a_number": 0.19 }
+}

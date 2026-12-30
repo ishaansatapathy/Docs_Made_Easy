@@ -16,7 +16,7 @@
   },
   "channels": {
     "hitesh": "Hitesh Choudhary, English",
-    "chai": "Chai aur Code, Hindi",
+    "chai": "Chai aur Code, Hindi. Only the lectures of Hitesh Choudhary himself",
     "piyush": "Piyush Garg, Hindi"
   },
   "hitesh": {
@@ -58,41 +58,41 @@
     }
   },
   "chai": {
-    "lectures": 49,
-    "minutes": 1582,
+    "lectures": 38,
+    "minutes": 1122,
     "whole_lecture": {
-      "words_a_minute": 212.0,
+      "words_a_minute": 213.0,
       "speaking_share": 0.83,
       "phrase_median": 2.6,
       "phrase_p90": 5.8,
       "pause_median": 0.44,
-      "pauses_short": 10.2,
+      "pauses_short": 9.3,
       "pauses_sentence": 8.2,
-      "pauses_long": 1.0,
+      "pauses_long": 1.1,
       "melody_range": 10.6,
-      "ends_up": 0.24,
-      "ends_down": 0.39,
+      "ends_up": 0.23,
+      "ends_down": 0.4,
       "stress_a_minute": 9.9,
-      "loud_range": 19.6,
-      "breath_share": 0.73,
+      "loud_range": 19.3,
+      "breath_share": 0.74,
       "breath_seconds": 0.25
     },
     "first_two_and_a_half_minutes": {
-      "words_a_minute": 220.0,
-      "speaking_share": 0.87,
-      "phrase_median": 3.3,
-      "phrase_p90": 6.2,
-      "pause_median": 0.4,
-      "pauses_short": 10.1,
+      "words_a_minute": 222.0,
+      "speaking_share": 0.88,
+      "phrase_median": 3.4,
+      "phrase_p90": 6.3,
+      "pause_median": 0.41,
+      "pauses_short": 9.7,
       "pauses_sentence": 6.0,
-      "pauses_long": 0.0,
-      "melody_range": 11.0,
+      "pauses_long": 0.2,
+      "melody_range": 10.9,
       "ends_up": 0.23,
       "ends_down": 0.44,
-      "stress_a_minute": 10.1,
-      "loud_range": 19.2,
-      "breath_share": 0.76,
-      "breath_seconds": 0.23
+      "stress_a_minute": 9.9,
+      "loud_range": 19.1,
+      "breath_share": 0.78,
+      "breath_seconds": 0.24
     }
   },
   "piyush": {

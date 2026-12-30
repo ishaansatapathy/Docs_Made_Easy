@@ -1,7 +1,7 @@
 # Story first: how Hitesh Choudhary builds a lesson
 
 For the engine that writes lessons. It describes a method, in our own words. Never write one of his sentences or catchphrases.
-Studied: captions of 95 lectures (50 Chai aur Code in Hindi, 45 of his English channel), sound of the ones counted in `delivery.json`.
+Studied: captions of 84 lectures (39 Chai aur Code in Hindi, 45 of his English channel), sound of the ones counted in `delivery.json`. Lectures by guests on his channel are left out.
 
 ## The order
 
