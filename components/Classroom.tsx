@@ -6,7 +6,7 @@ import { call, note, saveNote, useLive, type Course, type CourseChapter, type Co
 import { AiKey, chooseAi } from './AiKey';
 import { DocsText } from './DocsText';
 import { LinkBox } from './LinkBox';
-import { Face, PickLang, PickStyle, Player } from './Player';
+import { Face, FullButton, PickLang, PickStyle, Player, Stage } from './Player';
 import { Rough, box } from './Rough';
 import { Sprite } from './Sprite';
 
@@ -117,7 +117,7 @@ function Lessons({ course }: { course: Course }) {
     // The next lesson is written while this one is watched, so nobody waits.
     if (share < 0.4 || !next || next.ready.includes(`${style}-${lang}`) || ahead.current === path(next.id)) return;
     ahead.current = path(next.id);
-    call(path(next.id), { ai: true }).catch(() => undefined);
+    call(`${path(next.id)}&ahead=1`, { ai: true }).catch(() => undefined);
   };
 
   const wrong = refused?.path === path(lesson.id) ? refused.trouble : trouble;
@@ -137,9 +137,11 @@ function Lessons({ course }: { course: Course }) {
         <h1 className="display">{bare(lesson.title)}</h1>
         <PickStyle style={style} pick={(s) => go({ style: s })} />
       </div>
-      {ready
-        ? <Player key={`${path(lesson.id)} ${voice.key}`} lesson={ready.lesson} time={ready.time} {...voice.sound} lang={lang} title={ready.title} keepSound={sound} top={top} side={list} jump={jump} onSeen={onSeen} />
-        : <Waiting style={style} top={top} side={list} {...(talk ? { talk } : {})} {...(wrong ? { wrong } : {})} asked={asking === path(lesson.id)} words={lesson.words} write={() => void write()} />}
+      <Stage>
+        {ready
+          ? <Player key={`${path(lesson.id)} ${voice.key}`} lesson={ready.lesson} time={ready.time} {...voice.sound} lang={lang} title={ready.title} keepSound={sound} top={top} side={list} jump={jump} onSeen={onSeen} />
+          : <Waiting style={style} top={top} side={list} {...(talk ? { talk } : {})} {...(wrong ? { wrong } : {})} asked={asking === path(lesson.id)} words={lesson.words} write={() => void write()} />}
+      </Stage>
       <details className="room__lessons"><summary>All lessons</summary>{list}</details>
       <div className="room__after">
         {ready?.talk.question ? <Think key={path(lesson.id)} {...ready.talk.question} /> : <span />}
@@ -232,6 +234,7 @@ function Waiting({ style, top, side, talk, wrong, asked, words, write }: { style
           </>
         ) : null}
       </div>
+      <FullButton />
       <div className="player__bar"><p className="player__say">{bad ? '' : busy ? `Reading ${words} words of the docs and planning what to draw. The first time takes a moment, after that it is saved.` : `${words} words of docs become a lesson of about a minute.`}</p></div>
     </div>
   );
@@ -302,7 +305,7 @@ function Doubt({ id, question, style, lang, sound }: How & { id: string; questio
       <h3>{question}</h3>
       {now?.state === 'ready' ? (
         <>
-          <Player key={voice.key} lesson={now.talk.lesson} time={now.talk.time} {...voice.sound} lang={lang} title={question} keepSound={sound} top={<><div className="player__title"><b>{now.talk.title}</b></div>{voice.button}</>} />
+          <Stage><Player key={voice.key} lesson={now.talk.lesson} time={now.talk.time} {...voice.sound} lang={lang} title={question} keepSound={sound} top={<><div className="player__title"><b>{now.talk.title}</b></div>{voice.button}</>} /></Stage>
           {now.talk.sources.length > 0 && <p className="doubt__from">In the docs: {now.talk.sources.map((s) => (/^https?:/.test(s.url) ? <a key={s.url} href={s.url} target="_blank" rel="noreferrer">{bare(s.title)}</a> : <span key={s.url}>{bare(s.title)}</span>))}</p>}
         </>
       ) : bad ? <p role="status">{bad}</p> : <Looking />}

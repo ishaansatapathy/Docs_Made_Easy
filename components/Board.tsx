@@ -4,7 +4,7 @@ import { LESSONS, trackId, type TrackId } from '@/lib/class';
 import timing from '@/lib/class/timing.json';
 import type { Doc, Lang, Style, Timing } from '@/lib/class/types';
 import { Heading } from './Heading';
-import { PickLang, PickStyle, Player } from './Player';
+import { PickLang, PickStyle, Player, Stage } from './Player';
 
 const TIMING: Record<TrackId, Timing[]> = timing;
 /** The sample chapters. The names are those of the real docs, the first one is the lesson. */
@@ -38,16 +38,18 @@ export function Board() {
           </div>
           <PickStyle style={style} pick={(s) => pick({ style: s })} />
         </div>
-        <Player key={id} lesson={LESSONS[doc][style]} time={TIMING[id]} lang={lang} title={DOCS[doc].chapters[0]!} audio={`/lesson/${id}.mp3`} keepSound={sound}
-          top={(
-            <>
-              <div className="player__tabs" role="group" aria-label="Docs">
-                {(Object.keys(DOCS) as Doc[]).map((d) => <button key={d} type="button" suppressHydrationWarning aria-pressed={d === doc} onClick={() => pick({ doc: d })}><b>{DOCS[d].name}</b><span>{DOCS[d].url}</span></button>)}
-              </div>
-              <PickLang lang={lang} pick={(l) => pick({ lang: l })} />
-            </>
-          )}
-          side={<ol>{DOCS[doc].chapters.map((c, i) => <li key={c} aria-current={i ? undefined : 'true'}><i>{i + 1}</i>{c}</li>)}</ol>} />
+        <Stage>
+          <Player key={id} lesson={LESSONS[doc][style]} time={TIMING[id]} lang={lang} title={DOCS[doc].chapters[0]!} audio={`/lesson/${id}.mp3`} keepSound={sound}
+            top={(
+              <>
+                <div className="player__tabs" role="group" aria-label="Docs">
+                  {(Object.keys(DOCS) as Doc[]).map((d) => <button key={d} type="button" suppressHydrationWarning aria-pressed={d === doc} onClick={() => pick({ doc: d })}><b>{DOCS[d].name}</b><span>{DOCS[d].url}</span></button>)}
+                </div>
+                <PickLang lang={lang} pick={(l) => pick({ lang: l })} />
+              </>
+            )}
+            side={<ol>{DOCS[doc].chapters.map((c, i) => <li key={c} aria-current={i ? undefined : 'true'}><i>{i + 1}</i>{c}</li>)}</ol>} />
+        </Stage>
       </div>
     </section>
   );

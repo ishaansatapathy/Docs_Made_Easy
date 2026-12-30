@@ -1,9 +1,9 @@
 'use client';
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { gsap as GSAP } from 'gsap';
-import { buildLesson } from '@/lib/class/board';
+import { buildLesson, isClose } from '@/lib/class/board';
 import { read, type Lang, type Lesson, type Style, type Timing } from '@/lib/class/types';
-import { calm, whileSeen } from '@/lib/motion';
+import { calm, scroll, whileSeen } from '@/lib/motion';
 import { Sprite, show, type SpriteName } from './Sprite';
 
 /** The two ways of teaching, and the small picture beside the board: frames while the voice speaks, and while it is quiet. */
@@ -36,6 +36,59 @@ export function PickLang({ lang, pick }: { lang: Lang; pick: (l: Lang) => void }
 /** The teacher as a doodle, beside the board. */
 export function Face({ style, ref }: { style: Style; ref?: RefObject<HTMLDivElement | null> }) {
   return <div className="player__face"><Sprite {...(ref ? { ref } : {})} name={STYLES[style].sprite} label={`${STYLES[style].name} as a doodle`} /></div>;
+}
+
+const Full = createContext({ full: false, toggle: (): void => undefined });
+/** The place of a player. It can fill the whole screen, and it stays when the lesson or the language changes: so the screen stays full. */
+export function Stage({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  /** page: some phones give the whole screen only to videos. There the player covers the page. */
+  const [full, setFull] = useState<'' | 'screen' | 'page'>('');
+  const y = useRef(0);
+  useEffect(() => {
+    const change = (): void => setFull((was) => (document.fullscreenElement === box.current ? 'screen' : was === 'screen' ? '' : was));
+    document.addEventListener('fullscreenchange', change);
+    return () => document.removeEventListener('fullscreenchange', change);
+  }, []);
+  useEffect(() => {
+    if (!full) return;
+    const key = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setFull((was) => (was === 'page' ? '' : was));
+    };
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('keydown', key);
+      // Back to where the person was on the page.
+      requestAnimationFrame(() => scroll.to(y.current, true));
+    };
+  }, [full]);
+  const toggle = (): void => {
+    if (full === 'screen') void document.exitFullscreen();
+    else if (full) setFull('');
+    else {
+      y.current = scrollY;
+      const page = (): void => setFull('page');
+      if (!document.fullscreenEnabled) return page();
+      box.current!.requestFullscreen().then(() => {
+        // A board is wide. A phone turns it, if it can.
+        const turn = screen.orientation as { lock?: (way: string) => Promise<void> } | undefined;
+        if (matchMedia('(pointer: coarse)').matches) turn?.lock?.('landscape').catch(() => undefined);
+      }, page);
+    }
+  };
+  return <Full value={{ full: !!full, toggle }}><div ref={box} className={`stage ${full ? `is-full is-${full}` : ''}`} data-lenis-prevent={full ? true : undefined}>{children}</div></Full>;
+}
+/** The button in the corner of the board. */
+export function FullButton() {
+  const { full, toggle } = useContext(Full);
+  const what = full ? 'Leave full screen' : 'Full screen';
+  return (
+    <button type="button" suppressHydrationWarning className="player__full" onClick={toggle} aria-label={what} title={what}>
+      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d={full ? 'M8 3v5H3M14 3v5h5M8 19v-5H3M14 19v-5h5' : 'M3 8V3h5M14 3h5v5M19 14v5h-5M8 19H3v-5'} />
+      </svg>
+    </button>
+  );
 }
 
 /** Cuts a text into pieces that fit under the board, if possible where a sentence ends. Gives back where every piece begins. */
@@ -135,27 +188,45 @@ export function Player({ lesson, time, lang, title, audio, keepSound, top, side,
       if ((e as CustomEvent<unknown>).detail !== room.current && tl.current?.isActive()) pause();
     };
     window.addEventListener('player', other);
-    // The board measures its texts, so their fonts have to be there first.
-    void Promise.all(['34px Excalifont', '550 34px "Hanken Grotesk Variable"', '28px "Comic Mono"'].map((f) => document.fonts.load(f))).then(() => {
-      if (gone || !svg.current) return;
-      const line = buildLesson(svg.current, lesson, time, lang);
-      tl.current = line;
+    let close = false;
+    /** Draws the board for the size it has now, and goes on where it was. */
+    const draw = (board: SVGSVGElement): void => {
+      const was = tl.current;
+      const running = was?.isActive();
+      was?.kill();
+      close = isClose(board);
+      const line = (tl.current = buildLesson(board, lesson, time, lang));
       line.eventCallback('onComplete', () => {
         setOn(false);
         onSeen?.(1);
       });
-      if (calm()) line.progress(1);
+      if (was) line.time(was.time());
+      if (running) line.play();
+    };
+    // How much text fits under the board changes with its size. A phone that is turned also gets another camera.
+    let cuts: number[][] = [];
+    const size = new ResizeObserver(() => {
+      if (!say.current || !svg.current) return;
+      if (tl.current && isClose(svg.current) !== close) draw(svg.current);
+      const wide = say.current.clientWidth / parseFloat(getComputedStyle(say.current).fontSize) / 0.5;
+      cuts = said.map((words) => pieces(words, wide * (wide < 60 ? 3.6 : 1.9)));
+    });
+    size.observe(room.current!);
+    // The board measures its texts, so their fonts have to be there first.
+    void Promise.all(['34px Excalifont', '550 34px "Hanken Grotesk Variable"', '28px "Comic Mono"'].map((f) => document.fonts.load(f))).then(() => {
+      if (gone || !svg.current) return;
+      draw(svg.current);
+      if (calm()) tl.current!.progress(1);
       let wait = 0;
       let beat = 0;
-      const wide = say.current!.clientWidth / parseFloat(getComputedStyle(say.current!).fontSize) / 0.5;
-      const cuts = said.map((words) => pieces(words, wide * (wide < 60 ? 3.6 : 1.9)));
       // Out of sight the lesson waits.
       let left = false;
       stop = whileSeen(room.current!, (dt) => {
-        // It has just been taken off the page.
-        if (!steps.current) return;
-        // It begins as soon as the whole drawing can be seen.
-        if (!started && !calm() && svg.current!.getBoundingClientRect().bottom < innerHeight + 30) {
+        // It has just been taken off the page, or put there.
+        const line = tl.current;
+        if (!line || !steps.current || !cuts.length) return;
+        // It begins as soon as the whole drawing can be seen. Behind a full screen nothing begins.
+        if (!started && !calm() && svg.current!.getBoundingClientRect().bottom < innerHeight + 30 && (!document.querySelector('.is-full') || room.current!.closest('.is-full'))) {
           started = true;
           if (line.time() === 0) play();
         }
@@ -182,13 +253,14 @@ export function Player({ lesson, time, lang, title, audio, keepSound, top, side,
         show(head.current!, face.sprite, talking ? face.talk[beat++ % face.talk.length]! : face.rest);
       }, (seen) => {
         if (seen && left) play();
-        left = !seen && (line.isActive() || (loud() && !!speaker && !speaker.paused));
+        left = !seen && (!!tl.current?.isActive() || (loud() && !!speaker && !speaker.paused));
         if (left) pause();
       });
     });
     return () => {
       gone = true;
       stop?.();
+      size.disconnect();
       window.removeEventListener('player', other);
       speaker?.pause();
       tl.current?.kill();
@@ -228,6 +300,7 @@ export function Player({ lesson, time, lang, title, audio, keepSound, top, side,
         <Face style={lesson.style} ref={head} />
       </aside>
       <svg ref={svg} className="player__svg" viewBox="0 0 1200 600" role="img" aria-label={`A dark board. The diagram for “${title}” draws itself while the voice explains it.`} />
+      <FullButton />
       {audio && (
         <audio ref={voice} src={audio} preload="none"
           onPlaying={() => { tl.current?.time(voice.current!.currentTime).play(); setOn(true); }}

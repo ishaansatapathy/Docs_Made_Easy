@@ -81,6 +81,9 @@ function bend(points: P[]): string {
 }
 const around = ([x, y, w, h]: Rect, r: number): string => `M${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h - r}Q${x + w} ${y + h} ${x + w - r} ${y + h}H${x + r}Q${x} ${y + h} ${x} ${y + h - r}V${y + r}Q${x} ${y} ${x + r} ${y}`;
 
+/** On a phone the whole board is too small to read: there the camera stays close and goes along with what appears. */
+export const isClose = (svg: SVGSVGElement): boolean => svg.getBoundingClientRect().width < 620;
+
 /** Builds a whole lesson as one paused timeline. The story style looks drawn by hand, the problem style clean and with icons. */
 export function buildLesson(svg: SVGSVGElement, lesson: Lesson, timing: Timing[], lang: Lang): gsap.core.Timeline {
   svg.replaceChildren();
@@ -264,10 +267,9 @@ export function buildLesson(svg: SVGSVGElement, lesson: Lesson, timing: Timing[]
     return { seconds: 0 };
   };
 
-  // On a phone the whole board is too small to read: there the camera stays close and goes along with what appears.
   const screen = svg.getBoundingClientRect();
   const ratio = screen.width / screen.height;
-  const close = screen.width < 620;
+  const close = isClose(svg);
   let cam: Rect = close ? [0, 0, 0, 0] : lesson.steps[0]!.view;
   const look = (view: Rect, at: number, seconds: number): void => {
     if (view.join() === cam.join()) return;
