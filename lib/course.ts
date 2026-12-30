@@ -1,0 +1,108 @@
+// How the pages talk to the engine, and the AI key of the person. The key stays in this browser and travels only with a request.
+import { useEffect, useState } from 'react';
+import type { Block } from '@/engine/types';
+import type { Answered } from '@/engine/doubt';
+import type { Voice } from '@/engine/voice';
+import type { Written } from '@/engine/write';
+
+export interface CourseLesson { id: string; title: string; words: number; kind: 'idea' | 'list' | 'aside'; /** In which ways it is written already, like "story-en". */ ready: string[] }
+export interface CourseChapter { nr: number; title: string; within?: string; lessons: CourseLesson[] }
+export interface Course {
+  id: string; title: string; url: string; state: 'reading' | 'stopped' | 'ready' | 'failed'; total: number; done: number; note?: string;
+  /** How many pieces the docs have, and how many of them are in a lesson. */
+  blocks?: number; held?: number; words?: number; failed?: number; chapters?: CourseChapter[];
+}
+export interface DocsText { id: string; title: string; url: string; words: number; pieces: { id: string; block: Block; path: string[] }[] }
+export type TalkState<T = Written> = { state: 'none' } | { state: 'writing'; steps: string[]; doing: 'waiting' | 'writing' | 'correcting' } | { state: 'ready'; talk: T } | { state: 'failed'; note?: string };
+export type DoubtState = TalkState<Answered>;
+export type { Voice };
+
+export interface MyAi { company: string; name: string; key: string; model: string }
+const PLACE = 'my-ai';
+/** The AI that the person has chosen. Without one the engine uses our key. */
+export function myAi(): MyAi | undefined {
+  try {
+    return JSON.parse(sessionStorage.getItem(PLACE) ?? localStorage.getItem(PLACE) ?? 'null') ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+export function saveMyAi(ai: MyAi | undefined, keep: boolean): void {
+  sessionStorage.removeItem(PLACE);
+  localStorage.removeItem(PLACE);
+  if (ai) (keep ? localStorage : sessionStorage).setItem(PLACE, JSON.stringify(ai));
+}
+
+/** What went wrong, in the words of the engine. kind "key": another AI has to be chosen. */
+export class Trouble extends Error {
+  kind: string | undefined;
+  constructor(message: string, kind?: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
+/** Asks the engine. ai: send the key along, because something will be written. */
+export async function call<T>(path: string, { json, file, ai, key }: { json?: object; file?: File; ai?: boolean; key?: string } = {}): Promise<T> {
+  const mine = ai ? myAi() : undefined;
+  const body = file ? new FormData() : json ? JSON.stringify(json) : undefined;
+  if (body instanceof FormData) body.set('file', file!);
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: body !== undefined || ai ? 'POST' : 'GET', cache: 'no-store', ...(body !== undefined ? { body } : {}),
+      headers: { ...(json ? { 'content-type': 'application/json' } : {}), ...(key ? { 'x-ai-key': key } : {}), ...(mine ? { 'x-ai-company': mine.company, 'x-ai-key': mine.key, 'x-ai-model': mine.model } : {}) },
+    });
+  } catch {
+    throw new Trouble('There is no connection right now.');
+  }
+  const answer = await res.json().catch(() => ({ error: 'Something went wrong. Try again.' })) as T & { error?: string; kind?: string };
+  if (!res.ok) throw new Trouble(answer.error ?? 'Something went wrong. Try again.', answer.kind);
+  return answer;
+}
+
+/** Asks for something again and again until it is finished. again: what the engine has just said about it, if anything. */
+export function useLive<T>(path: string | undefined, busy: (now: T) => boolean): { now?: T; trouble?: Trouble; again: (now?: T) => void } {
+  const [got, setGot] = useState<{ path?: string; now?: T; trouble?: Trouble }>({});
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (!path) return;
+    let gone = false;
+    let timer = 0;
+    const ask = async (): Promise<void> => {
+      try {
+        const now = await call<T>(path);
+        if (gone) return;
+        setGot({ path, now });
+        if (busy(now)) timer = window.setTimeout(() => void ask(), 1100);
+      } catch (e) {
+        if (!gone) setGot({ path, trouble: e as Trouble });
+      }
+    };
+    void ask();
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+    // busy says the same for the same answer, always.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, round]);
+  // What belongs to another address is old.
+  const mine = got.path === path ? got : {};
+  return { ...(mine.now ? { now: mine.now } : {}), ...(mine.trouble ? { trouble: mine.trouble } : {}), again: (now) => { if (now) setGot({ ...(path ? { path } : {}), now }); setRound((n) => n + 1); } };
+}
+
+/** A small note in this browser, like the lessons that were seen. */
+export function note<T>(key: string, empty: T): T {
+  try {
+    return (JSON.parse(localStorage.getItem(key) ?? 'null') as T | null) ?? empty;
+  } catch {
+    return empty;
+  }
+}
+export function saveNote(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // A private window may not keep anything. The lesson works without it.
+  }
+}
