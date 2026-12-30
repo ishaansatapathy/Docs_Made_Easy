@@ -1,0 +1,135 @@
+{
+  "student-walk": {
+    "src": "/art/student-walk.webp",
+    "w": 379,
+    "h": 632,
+    "n": 8,
+    "hold": 0.5228
+  },
+  "student-climb": {
+    "src": "/art/student-climb.webp",
+    "w": 351,
+    "h": 632,
+    "n": 8,
+    "hold": 0.6118
+  },
+  "student-read": {
+    "src": "/art/student-read.webp",
+    "w": 471,
+    "h": 632,
+    "n": 8,
+    "hold": 0.5253
+  },
+  "student-cheer": {
+    "src": "/art/student-cheer.webp",
+    "w": 481,
+    "h": 632,
+    "n": 8,
+    "hold": 0.5244
+  },
+  "student-laptop": {
+    "src": "/art/student-laptop.webp",
+    "w": 551,
+    "h": 632,
+    "n": 8,
+    "hold": 0.5639
+  },
+  "girl-confused": {
+    "src": "/art/girl-confused.webp",
+    "w": 424,
+    "h": 632,
+    "n": 8,
+    "hold": 0.4655
+  },
+  "dev-confused": {
+    "src": "/art/dev-confused.webp",
+    "w": 395,
+    "h": 632,
+    "n": 8,
+    "hold": 0.4681
+  },
+  "hitesh-chai": {
+    "src": "/art/hitesh-chai.webp",
+    "w": 356,
+    "h": 632,
+    "n": 8,
+    "hold": 0.4291
+  },
+  "hitesh-bust": {
+    "src": "/art/hitesh-bust.webp",
+    "w": 606,
+    "h": 672,
+    "n": 8,
+    "hold": 0.4993
+  },
+  "piyush-draw": {
+    "src": "/art/piyush-draw.webp",
+    "w": 362,
+    "h": 632,
+    "n": 8,
+    "hold": 0.3306
+  },
+  "piyush-bust": {
+    "src": "/art/piyush-bust.webp",
+    "w": 588,
+    "h": 672,
+    "n": 8,
+    "hold": 0.5073
+  },
+  "chai-pour": {
+    "src": "/art/chai-pour.webp",
+    "w": 470,
+    "h": 572,
+    "n": 8,
+    "hold": 0.8274
+  },
+  "auto-ride": {
+    "src": "/art/auto-ride.webp",
+    "w": 597,
+    "h": 412,
+    "n": 8,
+    "hold": 0.9888
+  },
+  "guard-gate": {
+    "src": "/art/guard-gate.webp",
+    "w": 870,
+    "h": 432,
+    "n": 6,
+    "hold": 0.0069
+  },
+  "paper-tumble": {
+    "src": "/art/paper-tumble.webp",
+    "w": 271,
+    "h": 312,
+    "n": 8,
+    "hold": 0.4986
+  },
+  "engine": {
+    "src": "/art/engine.webp",
+    "w": 535,
+    "h": 632,
+    "n": 8,
+    "hold": 0.3916
+  },
+  "girl-happy": {
+    "src": "/art/girl-happy.webp",
+    "w": 372,
+    "h": 632,
+    "n": 8,
+    "hold": 0.5676
+  },
+  "dev-happy": {
+    "src": "/art/dev-happy.webp",
+    "w": 299,
+    "h": 632,
+    "n": 8,
+    "hold": 0.5175
+  },
+  "piyush-stand": {
+    "src": "/art/piyush-stand.webp",
+    "w": 319,
+    "h": 632,
+    "n": 8,
+    "hold": 0.4101
+  }
+}

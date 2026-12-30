@@ -1,0 +1,87 @@
+{
+  "chai": {
+    "src": "/art/things/chai.webp",
+    "w": 174,
+    "h": 321
+  },
+  "biscuit": {
+    "src": "/art/things/biscuit.webp",
+    "w": 321,
+    "h": 201
+  },
+  "carrier": {
+    "src": "/art/things/carrier.webp",
+    "w": 321,
+    "h": 321
+  },
+  "samosa": {
+    "src": "/art/things/samosa.webp",
+    "w": 321,
+    "h": 299
+  },
+  "mic": {
+    "src": "/art/things/mic.webp",
+    "w": 156,
+    "h": 321
+  },
+  "bulb": {
+    "src": "/art/things/bulb.webp",
+    "w": 235,
+    "h": 320
+  },
+  "water": {
+    "src": "/art/things/water.webp",
+    "w": 215,
+    "h": 321
+  },
+  "cloche": {
+    "src": "/art/things/cloche.webp",
+    "w": 321,
+    "h": 214
+  },
+  "laptop": {
+    "src": "/art/things/laptop.webp",
+    "w": 321,
+    "h": 259
+  },
+  "database": {
+    "src": "/art/things/database.webp",
+    "w": 257,
+    "h": 321
+  },
+  "server": {
+    "src": "/art/things/server.webp",
+    "w": 245,
+    "h": 321
+  },
+  "terminal": {
+    "src": "/art/things/terminal.webp",
+    "w": 321,
+    "h": 258
+  },
+  "braces": {
+    "src": "/art/things/braces.webp",
+    "w": 304,
+    "h": 321
+  },
+  "seat": {
+    "src": "/art/things/seat.webp",
+    "w": 251,
+    "h": 321
+  },
+  "bug": {
+    "src": "/art/things/bug.webp",
+    "w": 317,
+    "h": 321
+  },
+  "stylus": {
+    "src": "/art/things/stylus.webp",
+    "w": 261,
+    "h": 321
+  },
+  "stall": {
+    "src": "/art/things/stall.webp",
+    "w": 748,
+    "h": 901
+  }
+}
