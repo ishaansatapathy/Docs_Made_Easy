@@ -1,4 +1,5 @@
 // What all addresses of the engine share: errors as plain words, no strangers, and whose AI key is used.
+import { randomUUID } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { ai, AiError, isCompany, ours, type Ai } from './ai';
@@ -7,11 +8,17 @@ import { Refused } from './net';
 import { hash, store } from './store';
 
 export const fail = (status: number, error: string, kind?: string): Response => Response.json({ error, ...(kind ? { kind } : {}) }, { status });
+/** The biggest request in bytes: a file, and everything else. */
+const FILE = 41 * 1024 * 1024;
+const JSON_MOST = 64 * 1024;
 /** Does the work of an address and turns every error into words. */
 export async function reply(req: NextRequest, work: () => Promise<Response>): Promise<Response> {
   // Another website must not start work through the browser of a visitor.
   const from = req.headers.get('sec-fetch-site');
   if (req.method !== 'GET' && from && from !== 'same-origin' && from !== 'none') return fail(403, 'This only works from our own page.');
+  // Whoever does not say how much is coming could send without end.
+  if (req.headers.has('transfer-encoding')) return fail(411, 'This request does not say how big it is.');
+  if (Number(req.headers.get('content-length') ?? 0) > (req.headers.get('content-type')?.startsWith('multipart/form-data') ? FILE : JSON_MOST)) return fail(413, 'This is too big. At most 40 MB.');
   try {
     return await work();
   } catch (e) {
@@ -19,8 +26,11 @@ export async function reply(req: NextRequest, work: () => Promise<Response>): Pr
     if (e instanceof TooMuch) return Response.json({ error: e.message, kind: 'busy' }, { status: 429, headers: { 'retry-after': String(e.seconds) } });
     if (e instanceof AiError) return fail(e.kind === 'busy' ? 503 : 422, e.message, e.kind);
     if (e instanceof z.ZodError || e instanceof SyntaxError) return fail(400, 'Something is missing in this request.');
-    console.error('[engine]', req.method, req.nextUrl.pathname, e);
-    return fail(500, 'Something went wrong on our side. Try again.');
+    // The same number stands in the answer and in the log, so a report of a reader leads to the right line.
+    const nr = randomUUID().slice(0, 8);
+    console.error('[engine]', new Date().toISOString(), nr, req.method, req.nextUrl.pathname, e);
+    await store().count('error', 1, `${req.method} ${req.nextUrl.pathname.replace(/[0-9a-f-]{12,}/g, '*')}`).catch(() => undefined);
+    return Response.json({ error: `Something went wrong on our side. Try again. (${nr})` }, { status: 500, headers: { 'x-request-id': nr } });
   }
 }
 
@@ -50,6 +60,7 @@ export async function aiOf(req: NextRequest): Promise<Ai> {
   }
   const own = ours();
   if (!own) throw new AiError('Choose an AI first.', 'key');
+  allow(req, 'ours');
   if (own.company !== 'ollama' && (await store().count('our key')) > Number(process.env.AI_PER_DAY || 100)) throw new AiError('Our key has done enough for today. Use your own, or come back tomorrow.', 'key');
   return own;
 }
