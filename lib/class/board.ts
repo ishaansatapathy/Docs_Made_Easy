@@ -10,6 +10,17 @@ const ICONS: Record<Icon, string[]> = {
   db: ['M3 5.500c0-1.900 4-3.500 9-3.500s9 1.600 9 3.500s-4 3.500-9 3.500s-9-1.600-9-3.500', 'M3 5.500v13c0 1.900 4 3.500 9 3.500s9-1.600 9-3.500v-13', 'M3 12c0 1.900 4 3.500 9 3.500s9-1.600 9-3.500'],
   spark: ['M12 1.500l2.700 7.800l7.800 2.700l-7.800 2.700l-2.700 7.800l-2.700-7.800l-7.800-2.700l7.800-2.700z'],
   terminal: ['M2 4h20v16H2z', 'M6.500 9l3.500 3l-3.500 3', 'M12.500 15.500h5'],
+  server: ['M3 3h18v7.500h-18z', 'M3 13.500h18v7.500h-18z', 'M7 6.700h.010', 'M7 17.200h.010', 'M11 6.700h6', 'M11 17.200h6'],
+  browser: ['M2 3.500h20v17h-20z', 'M2 8.500h20', 'M5 6h.010', 'M8 6h.010'],
+  cloud: ['M7 19.500a5 5 0 0 1-.600-9.950a6.500 6.500 0 0 1 12.400 1.550a4.250 4.250 0 0 1-.900 8.400z'],
+  lock: ['M4.500 10.500h15v11h-15z', 'M7.500 10.500v-3.500a4.500 4.500 0 0 1 9 0v3.500', 'M12 15v2.500'],
+  clock: ['M12 2.500a9.500 9.500 0 1 1 0 19a9.500 9.500 0 1 1 0-19', 'M12 7v5.300l3.700 2.200'],
+  gear: ['M12 8.400a3.600 3.600 0 1 1 0 7.200a3.600 3.600 0 1 1 0-7.200', 'M12 2v3.500', 'M12 18.500v3.500', 'M2 12h3.500', 'M18.500 12h3.500', 'M4.900 4.900l2.500 2.500', 'M16.600 16.600l2.500 2.500', 'M4.900 19.100l2.500-2.500', 'M16.600 7.400l2.500-2.500'],
+  folder: ['M2.500 5h7l2.500 3h9.500v12h-19z'],
+  queue: ['M2 7h5v10h-5z', 'M9.500 7h5v10h-5z', 'M17 7h5v10h-5z'],
+  phone: ['M6.500 2h11v20h-11z', 'M10.500 18.800h3'],
+  package: ['M12 2l9 5v10l-9 5l-9-5v-10z', 'M3 7l9 5l9-5', 'M12 12v10'],
+  bug: ['M8 9.500a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0z', 'M8 11.500h8', 'M8 12.500l-4.500-2', 'M8 16l-4.500 2', 'M16 12.500l4.500-2', 'M16 16l4.500 2', 'M9.500 6.300l-2-2.800', 'M14.500 6.300l2-2.800'],
   chip: ['M5.500 5.500h13v13h-13z', 'M9 2v3.500', 'M15 2v3.500', 'M9 18.500v3.500', 'M15 18.500v3.500', 'M2 9h3.500', 'M2 15h3.500', 'M18.500 9h3.500', 'M18.500 15h3.500'],
 };
 const LINE = 1.22;
@@ -83,6 +94,7 @@ export function buildLesson(svg: SVGSVGElement, lesson: Lesson, timing: Timing[]
   const things = new Map<string, { g: SVGGElement; at: Rect; way?: SVGPathElement }>();
   const tl = gsap.timeline({ paused: true });
   let seed = 1;
+  let glow: SVGRectElement | undefined;
 
   /** One line, by hand or clean, ready to draw itself. Two passes by hand: that is how the lines of a sketch look. */
   const lines = (d: string, color: string, into: SVGGElement, width: number): SVGPathElement[][] => {
@@ -206,6 +218,16 @@ export function buildLesson(svg: SVGSVGElement, lesson: Lesson, timing: Timing[]
       }
       keep([x, y, w, h]);
       return { seconds: 0.4 * hurry, box: [x - 12, y - 12, w + 24, h + 24] };
+    }
+    if ('glow' in d) {
+      const [x, y, w, h] = d.glow;
+      const bar = make('rect', { x, y, width: w, height: h, rx: 6, fill: INKS[d.ink ?? 'yellow'], opacity: 0.2 }, g);
+      // Only one part of the same code is lit at a time.
+      if (glow) tl.to(glow, { opacity: 0, duration: 0.25 }, at);
+      tl.fromTo(bar, { attr: { width: 0 } }, { attr: { width: w }, duration: 0.35, ease: 'power1.out' }, at);
+      glow = bar;
+      keep(d.glow);
+      return { seconds: 0.35, box: d.glow };
     }
     if ('run' in d) {
       const dot = make('circle', { r: 11, fill: INKS[d.ink ?? 'yellow'], opacity: 0 }, g);

@@ -10,7 +10,7 @@ export type Rect = [x: number, y: number, w: number, h: number];
 type Side = 't' | 'r' | 'b' | 'l';
 /** A place on the board, or the middle of a side of something that is already there, moved along that side by shift. */
 export type At = P | [id: string, side: Side, shift?: number];
-export type Icon = 'user' | 'doc' | 'db' | 'spark' | 'terminal' | 'chip';
+export type Icon = 'user' | 'doc' | 'db' | 'spark' | 'terminal' | 'chip' | 'server' | 'browser' | 'cloud' | 'lock' | 'clock' | 'gear' | 'folder' | 'queue' | 'phone' | 'package' | 'bug';
 
 type Shape =
   | { box: Rect; text?: string; size?: number; fill?: Ink; round?: number; code?: boolean }
@@ -21,6 +21,8 @@ type Shape =
   | { draw: string; at: P; fill?: Ink }
   | { ring: string }
   | { cross: string }
+  /** Lights up a part, like a line of code. */
+  | { glow: Rect }
   /** A dot runs along these arrows, one after the other. */
   | { run: string[] }
   | { dim: string[]; to: number };
@@ -35,7 +37,7 @@ export interface Step {
   say: { en: string; hi: [shown: string, voice: string] };
   draw: Item[];
 }
-export interface Lesson { doc: Doc; style: Style; steps: Step[]; /** What is seen at the very end. */ end?: Rect }
+export interface Lesson { doc: Doc | 'any'; style: Style; steps: Step[]; /** What is seen at the very end. */ end?: Rect }
 export interface Timing { start: number; end: number; words: number[] }
 
 /** Splits a text into words, and finds out in front of which word every mark stands. */
