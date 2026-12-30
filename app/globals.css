@@ -79,6 +79,26 @@ a { color: inherit; }
 .link__row input::placeholder { color: #8b867e; }
 .link__note { min-height: 1.6em; margin-top: 0.4rem; padding-left: 0.4rem; font-size: 0.98rem; color: var(--mute); }
 
+/* Hero */
+.hero { position: relative; min-height: 100svh; display: flex; flex-direction: column; overflow: clip; }
+.hero__copy { width: 100%; max-width: calc(var(--wide) + 2 * var(--pad)); margin-inline: auto; padding: clamp(5.2rem, 13svh, 8.5rem) var(--pad) 0; }
+.hero .display { font-size: min(6.9vw, 6.7rem); line-height: 1; white-space: nowrap; }
+.hero .lede { max-width: 54ch; }
+.hero__side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 34rem); align-items: center; gap: 1rem clamp(1.5rem, 5vw, 5rem); margin-top: clamp(1rem, 2.6svh, 2rem); }
+.street { position: relative; flex: 1; min-height: 300px; --high: clamp(270px, 49svh, 480px); }
+.street__near { position: absolute; bottom: 26px; left: 0; display: flex; will-change: transform; }
+.street__tile { height: calc(var(--high) * 0.86); flex: none; }
+.street__svg { width: 100%; height: 100%; overflow: visible; }
+.tower { font: 800 30px/1 var(--hand); letter-spacing: -0.02em; }
+.street__man { position: absolute; bottom: 12px; left: 50%; height: var(--high); translate: -50% 0; }
+.street__ground { position: absolute; inset: auto 0 0; height: 28px; border-top: 3px solid var(--ink); background: repeating-linear-gradient(90deg, var(--ink) 0 34px, transparent 34px 120px, var(--ink) 120px 134px, transparent 134px 260px) 0 12px / 260px 2.5px repeat-x; }
+@media (max-width: 860px) {
+  .hero__copy { padding-top: 6rem; }
+  .hero__side { grid-template-columns: 1fr; }
+  .hero .display { font-size: clamp(3.2rem, 17vw, 6rem); line-height: 0.92; white-space: normal; }
+  .street { --high: clamp(230px, 36svh, 330px); min-height: 260px; }
+}
+
 /* The board: a player with chapters on the left and a canvas that draws itself */
 .class { --room: clamp(5rem, 14vh, 9rem); padding-block: var(--room); scroll-margin-top: calc(-0.9 * var(--room)); overflow: clip; }
 .class__head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1.2rem 2rem; }
