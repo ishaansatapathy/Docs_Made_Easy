@@ -34,7 +34,7 @@ export function Board() {
         <div className="class__head">
           <div className="class__title">
             <Heading>Press play. Watch it draw.</Heading>
-            <p className="lede">Same docs, two teaching styles. Switch and compare. The voices are AI.</p>
+            <p className="lede">Same docs, two teaching styles. Switch and compare.</p>
           </div>
           <PickStyle style={style} pick={(s) => pick({ style: s })} />
         </div>
