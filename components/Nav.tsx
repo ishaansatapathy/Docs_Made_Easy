@@ -1,3 +1,5 @@
+import { Account } from './Account';
+
 export function Nav() {
   return (
     <header className="nav">
@@ -8,6 +10,7 @@ export function Nav() {
         <a href="#shelf">Docs</a>
       </nav>
       <a className="btn btn--small" href="#demo">Watch a lesson</a>
+      <Account />
     </header>
   );
 }

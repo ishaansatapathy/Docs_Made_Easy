@@ -55,7 +55,7 @@ export function VoiceAsk({ course, price, agree, look }: { course: Course; price
   };
   return (
     <>
-      <button type="button" className="ai__open" onClick={() => askVoice()}>Voice: <b>{on ? 'on' : 'off'}</b></button>
+      <button type="button" className="ai__open" onClick={() => askVoice()}>Voice<b>: {on ? 'on' : 'off'}</b></button>
       {/* However it is closed: whoever does not say yes is not asked again. */}
       <dialog ref={box} className="ai voice" aria-labelledby="voice-title" onClose={() => saveNote(place, 'no')} onClick={(e) => e.target === box.current && box.current.close()}>
         {on && !more ? (

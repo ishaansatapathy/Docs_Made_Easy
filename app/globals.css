@@ -598,6 +598,41 @@ button.course__up::before { content: '←'; margin-right: 0.45rem; }
 .start__known b { font: 800 1.2rem/1.25 var(--hand); letter-spacing: -0.02em; }
 .start__known span { color: var(--mute); font-size: 0.95rem; }
 
+/* The account */
+.me { flex: none; width: 42px; height: 42px; border: 0; border-radius: 50%; background: var(--sun); font: 800 1.15rem/1 var(--hand); }
+.me:hover { background: #eab53a; }
+.nav__brand + .me__in { margin-left: auto; }
+.me__box { display: grid; gap: 0.9rem; padding: 1.7rem; }
+.me__box h2:focus { outline: none; }
+.me__mail, .me__small { color: var(--mute); overflow-wrap: anywhere; }
+.me__small { font-size: 0.92rem; }
+.me__end { flex-wrap: wrap; align-items: center; }
+.me__end .textlink { margin-right: auto; }
+.ways { display: grid; gap: 0.7rem; margin-top: 0.3rem; }
+.mine ul { grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); }
+.mine li { position: relative; }
+.mine a { padding-right: 3rem; }
+.mine__bar { height: 8px; margin-block: 0.45rem 0.2rem; border-radius: 8px; background: var(--line); overflow: hidden; }
+.mine__bar i { display: block; height: 100%; border-radius: 8px; background: var(--coral); transform-origin: left; }
+.mine li button { position: absolute; top: 0.45rem; right: 0.45rem; width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--mute); font-size: 1.4rem; line-height: 1; }
+.mine li button:hover { background: #f3f0ea; color: var(--ink); }
+.paper { max-width: 46rem; padding-block: 7rem 6rem; }
+.paper h1 { font-size: clamp(2.4rem, 5vw, 4rem); margin-bottom: 1.4rem; }
+.paper h2 { font: 800 1.5rem/1.2 var(--hand); letter-spacing: -0.02em; margin: 2.2rem 0 0.6rem; }
+.paper p + p { margin-top: 0.8rem; }
+
+/* Only their size may be changed. https://platform.claude.com/docs/en/manage-claude/oauth-apps/buttons */
+.claude-button { --claude-button-fill: #FFFFFF; --claude-button-fill-hover: #F5F4ED; --claude-button-text: #141413; --claude-button-border: #87867F; display: inline-flex; align-items: center; justify-content: center; gap: calc(10em / 14); box-sizing: border-box; min-height: calc(40em / 14); padding: calc(8em / 14) calc(12em / 14); border: 1px solid var(--claude-button-border); border-radius: calc(8em / 14); background: var(--claude-button-fill); font: 500 0.875rem/1.4286 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 1rem; letter-spacing: normal; text-transform: none; cursor: pointer; }
+.claude-button, .claude-button:link, .claude-button:visited, .claude-button:hover, .claude-button:focus, .claude-button:active { color: var(--claude-button-text); text-decoration: none; }
+.claude-button:hover { background: var(--claude-button-fill-hover); }
+.claude-button:focus-visible { outline: 2px solid var(--claude-button-text); outline-offset: 2px; box-shadow: 0 0 0 2px var(--claude-button-fill); }
+.claude-button svg { flex: none; width: calc(20em / 14); height: calc(20em / 14); }
+.claude-button path { fill: #D97757; stroke: none; }
+/* https://developers.google.com/identity/branding-guidelines */
+.google-button { display: inline-flex; align-items: center; justify-content: center; gap: 0.7em; min-height: calc(40em / 14); padding: calc(8em / 14) calc(12em / 14); border: 1px solid #747775; border-radius: calc(8em / 14); background: #fff; color: #1f1f1f; font: 500 1rem/1.4286 Roboto, "Segoe UI", system-ui, Arial, sans-serif; text-decoration: none; }
+.google-button:hover { background: #f7f8f8; }
+.google-button svg { flex: none; width: calc(20em / 14); height: calc(20em / 14); }
+
 @media (max-width: 860px) {
   .nav:has(.nav__docs) { gap: 0.8rem; }
   .room__state { grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: center; }
@@ -625,7 +660,14 @@ button.course__up::before { content: '←'; margin-right: 0.45rem; }
   .nav:has(.ai__open) { gap: 0.45rem; }
   .nav:has(.ai__open) .nav__brand { font-size: 1.12rem; }
   .nav .ai__open { padding-inline: 0.65rem; font-size: 0.88rem; }
+  .me { width: 38px; height: 38px; }
   .voice .ai__end .btn { flex: 1 1 auto; padding-inline: 0.8rem; }
+}
+@media (max-width: 450px) {
+  .nav:has(.ai__open) .nav__brand { font-size: 1.02rem; white-space: nowrap; }
+  .nav:has(.ai__open) .ai__open:not(.me__in) b { display: none; }
+  .nav .ai__open { padding-inline: 0.55rem; }
+  .nav .btn--small { padding-inline: 0.7rem; font-size: 0.88rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .wait li, .wait li.wait__now, .room__next.is-now, .doubt__wait::after { animation: none; }

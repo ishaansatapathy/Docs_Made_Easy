@@ -69,7 +69,7 @@ export function AiKey() {
 
   return (
     <>
-      <button type="button" suppressHydrationWarning className="ai__open" onClick={chooseAi}>AI: <b>{mine ? mine.name : 'our key'}</b></button>
+      <button type="button" suppressHydrationWarning className="ai__open" onClick={chooseAi}>AI<b>: {mine ? mine.name : 'our key'}</b></button>
       <dialog ref={box} className="ai" aria-labelledby="ai-title" onClick={(e) => e.target === box.current && box.current.close()}>
         <form onSubmit={(e) => void save(e)} key={mine?.company ?? 'ours'}>
           <h2 id="ai-title">Which AI writes your lessons?</h2>

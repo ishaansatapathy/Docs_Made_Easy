@@ -50,14 +50,14 @@ export class Trouble extends Error {
   }
 }
 /** Asks the engine. ai: send the key along, because something will be written. */
-export async function call<T>(path: string, { json, file, ai, key }: { json?: object; file?: File; ai?: boolean; key?: string } = {}): Promise<T> {
+export async function call<T>(path: string, { json, file, ai, key, method }: { json?: object; file?: File; ai?: boolean; key?: string; method?: 'POST' | 'DELETE' } = {}): Promise<T> {
   const mine = ai ? myAi() : undefined;
   const body = file ? new FormData() : json ? JSON.stringify(json) : undefined;
   if (body instanceof FormData) body.set('file', file!);
   let res: Response;
   try {
     res = await fetch(path, {
-      method: body !== undefined || ai ? 'POST' : 'GET', cache: 'no-store', ...(body !== undefined ? { body } : {}),
+      method: method ?? (body !== undefined || ai ? 'POST' : 'GET'), cache: 'no-store', ...(body !== undefined ? { body } : {}),
       headers: { 'x-reader': reader(), ...(json ? { 'content-type': 'application/json' } : {}), ...(key ? { 'x-ai-key': key } : {}), ...(mine ? { 'x-ai-company': mine.company, 'x-ai-key': mine.key, 'x-ai-model': mine.model } : {}) },
     });
   } catch {

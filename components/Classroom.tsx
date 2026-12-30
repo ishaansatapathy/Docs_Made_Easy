@@ -2,7 +2,9 @@
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import type { Lang, Style, Timing } from '@/lib/class/types';
+import { tell, usePlace } from '@/lib/me';
 import { call, note, saveNote, useLive, type Course, type CourseChapter, type CourseLesson, type DocsText as Text, type DocsVoice, type DoubtState, type TalkState, type Trouble, type Voice } from '@/lib/course';
+import { Account } from './Account';
 import { AiKey, chooseAi } from './AiKey';
 import { DocsText } from './DocsText';
 import { LinkBox } from './LinkBox';
@@ -26,6 +28,7 @@ function useHow(): How {
 /** Docs as a course: on the left the lessons, on the board the lesson itself, below it the docs word for word. */
 export function Classroom({ id }: { id: string }) {
   const { now: course, trouble } = useLive<Course>(`/api/docs/${id}`, (c) => c.state === 'reading');
+  const there = usePlace(id, course?.state === 'ready');
   const { style, lang } = useHow();
   const voicePath = `/api/docs/${id}/voice?style=${style}&lang=${lang}`;
   const { now, again } = useLive<DocsVoice>(course?.state === 'ready' ? voicePath : undefined, () => false);
@@ -42,9 +45,10 @@ export function Classroom({ id }: { id: string }) {
         {course && <a className="nav__docs" {...(/^https?:/.test(course.url) ? { href: course.url, target: '_blank', rel: 'noreferrer' } : {})}>{course.title}</a>}
         {course && price && price.state !== 'off' && <VoiceAsk course={course} price={price} agree={async (most) => again(await call<DocsVoice>(voicePath, { json: { most } }))} look={again} />}
         <AiKey />
+        <Account />
       </header>
       <main id="main" className="room">
-        {course?.state === 'ready' ? <Lessons course={course} agreed={price && price.state !== 'off' ? price.agreed : 0} />
+        {course?.state === 'ready' ? there && <Lessons course={course} agreed={price && price.state !== 'off' ? price.agreed : 0} />
           : trouble || course?.state === 'failed' || course?.state === 'stopped' ? <Lost why={trouble?.message ?? course?.note ?? 'The reading stopped in the middle. Give us the link once more.'} />
             : course && <Reading course={course} />}
       </main>
@@ -102,6 +106,7 @@ function Lessons({ course, agreed }: { course: Course; agreed: number }) {
     setAsking(path(to.lesson, to.style, to.lang));
     saveNote('how', { style: to.style, lang: to.lang });
     saveNote(`last ${course.id}`, to.lesson);
+    tell({ docs: [{ doc: course.id, lesson: to.lesson, style: to.style, lang: to.lang }] });
     window.history.pushState(null, '', `?${new URLSearchParams(to).toString()}`);
   };
   const write = async (): Promise<void> => {
@@ -129,6 +134,7 @@ function Lessons({ course, agreed }: { course: Course; agreed: number }) {
   const onSeen = (share: number): void => {
     if (share === 1) {
       setOver(path(lesson.id));
+      if (!seen.has(lesson.id)) tell({ docs: [{ doc: course.id, seen: [lesson.id] }] });
       setSeen((was) => {
         const now = new Set(was).add(lesson.id);
         saveNote(`seen ${course.id}`, [...now]);
@@ -316,7 +322,8 @@ function Doubts({ course, lesson, style, lang, sound, agreed }: How & { course: 
     try {
       const { id } = await call<{ id: string }>(`/api/docs/${course.id}/ask`, { json: { lesson: lesson.id, question, style, lang }, ai: true });
       setAsked((was) => was.map((a) => (a.nr === nr ? { ...a, id } : a)));
-      // The answers are saved. This browser remembers which ones belong to the lesson.
+      // The answers are saved. This browser and the account remember which ones belong to the lesson.
+      tell({ asked: [{ id, lesson: lesson.id, question, style, lang }] });
       saveNote(place, [{ id, question, style, lang }, ...note<object[]>(place, [])].slice(0, 12));
     } catch (x) {
       // The question is not lost: it stands in the field again.
