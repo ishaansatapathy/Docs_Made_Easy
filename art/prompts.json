@@ -1,0 +1,248 @@
+{
+ "style": {
+  "doodle": "STYLE: minimal hand-drawn editorial doodle, like a confident brush-pen drawing in a sketchbook. Black ink outlines of slightly uneven thickness, solid flat black for hair and dark clothes, skin and everything else left plain white, simple small eyes, a few expressive lines. Only ONE flat accent colour per character, as named. No gradients, no shading, no hatching, no texture, no grey. No text, no letters, no logos, no watermark, no frame.",
+  "sheet": "LAYOUT: an animation sprite sheet, exactly 8 drawings in a strict grid of 4 columns and 2 rows, read left to right, then the second row. Every cell has the same size. In every cell it is the SAME character as in the reference, same clothes, same head size, same body size, same line thickness, same camera distance, in the middle of its cell with a wide empty gap to the neighbours; nothing touches or crosses into another cell. The drawings are consecutive frames, so only the described parts move and all else stays the same. Background: one perfectly flat solid magenta #FF00FF everywhere, no floor line, no shadows, no grid lines, no numbers. Everything inside the outlines that is white is solid white, never magenta.\nSTYLE: minimal hand-drawn editorial doodle, like a confident brush-pen drawing in a sketchbook. Black ink outlines of slightly uneven thickness, solid flat black for hair and dark clothes, skin and everything else left plain white, simple small eyes, a few expressive lines. Only ONE flat accent colour per character, as named. No gradients, no shading, no hatching, no texture, no grey. No text, no letters, no logos, no watermark, no frame.",
+  "scene": "LAYOUT: an animation sprite sheet, exactly 8 drawings in a strict grid of 4 columns and 2 rows, read left to right, row by row. Every cell has the same size and shows the SAME things at the same size and in the same place of the cell, with a wide empty gap to the neighbours; nothing touches or crosses into another cell. The drawings are consecutive frames of one movement, so only the described parts change and all else stays the same. Background: one perfectly flat solid magenta #FF00FF everywhere, no floor line, no shadows, no grid lines, no numbers. Everything inside the outlines that is white is solid white, never magenta.\nSTYLE: minimal hand-drawn editorial doodle, like a confident brush-pen drawing in a sketchbook. Black ink outlines of slightly uneven thickness, solid flat black for dark parts, everything else plain solid white, a few expressive lines. Only the flat accent colours that are named. No gradients, no shading, no hatching, no texture, no grey. No text, no letters, no numbers, no logos, no watermark, no frame.",
+  "wide": "LAYOUT: an animation sprite sheet, exactly 6 drawings in a strict grid of 2 columns and 3 rows, read left to right, row by row. Every cell has the same size and shows the SAME things at the same size and in the same place of the cell, with a wide empty gap to the neighbours; nothing touches or crosses into another cell. The drawings are consecutive frames of one movement, so only the described parts change and all else stays the same. Background: one perfectly flat solid magenta #FF00FF everywhere, no floor line, no shadows, no grid lines, no numbers. Everything inside the outlines that is white is solid white, never magenta.\nSTYLE: minimal hand-drawn editorial doodle, like a confident brush-pen drawing in a sketchbook. Black ink outlines of slightly uneven thickness, solid flat black for dark parts, everything else plain solid white, a few expressive lines. Only the flat accent colours that are named. No gradients, no shading, no hatching, no texture, no grey. No text, no letters, no numbers, no logos, no watermark, no frame.",
+  "objects": "LAYOUT: exactly 8 separate objects in a strict grid of 4 columns and 2 rows, read left to right, then the second row, each in the middle of its cell with a wide empty gap to the neighbours; nothing touches or crosses into another cell. All drawn by the same hand with the same line thickness. Background: one perfectly flat solid magenta #FF00FF everywhere, no shadows, no grid lines, no numbers. Everything inside the outlines that is white is solid white, never magenta.\nSTYLE: minimal hand-drawn editorial doodle, like a confident brush-pen drawing in a sketchbook. Black ink outlines of slightly uneven thickness, solid flat black for dark parts, everything else plain solid white, a few expressive lines. Only the flat accent colours that are named. No gradients, no shading, no hatching, no texture, no grey. No text, no letters, no numbers, no logos, no watermark, no frame.",
+  "single": "LAYOUT: one single drawing in the middle with a wide margin. Background: one perfectly flat solid magenta #FF00FF everywhere, no shadows, no floor line. Everything inside the outlines that is white is solid white, never magenta.\nSTYLE: minimal hand-drawn editorial doodle, like a confident brush-pen drawing in a sketchbook. Black ink outlines of slightly uneven thickness, solid flat black for dark parts, everything else plain solid white, a few expressive lines. Only the flat accent colours that are named. No gradients, no shading, no hatching, no texture, no grey. No text, no letters, no numbers, no logos, no watermark, no frame."
+ },
+ "pictures": [
+  {
+   "id": "ref-student",
+   "style": "doodle",
+   "aspect": "3:4",
+   "size": "1K",
+   "prompt": "Character design, one full-body figure standing, three-quarter view facing right, feet visible, whole body inside the picture with margin. An Indian college student, about 19, big messy fluffy black hair that sticks up, thick eyebrows, oversized hoodie in flat coral #F2766B with the hood down, loose solid black trousers, chunky white sneakers, a small white backpack. Curious, a little confused expression. Proportions: head a bit large, about five heads tall, long legs. Plain flat white background #FFFFFF."
+  },
+  {
+   "id": "ref-hitesh",
+   "style": "doodle",
+   "aspect": "3:4",
+   "size": "1K",
+   "refs": [
+    "art/refs/chaiaurcode.jpg"
+   ],
+   "prompt": "Turn the man in the photo into a friendly doodle character that people who know him recognise: short black hair swept up, rectangular dark glasses, full neat black beard and moustache, warm open smile. One full-body figure standing, three-quarter view facing right, feet visible, whole body inside the picture with margin. He wears a plain sweatshirt in flat mustard yellow #F3C24F, solid black trousers, white sneakers, and holds a small clay cup of tea in one hand. Proportions: head a bit large, about five heads tall. No microphone. Plain flat white background #FFFFFF."
+  },
+  {
+   "id": "ref-piyush",
+   "style": "doodle",
+   "aspect": "3:4",
+   "size": "1K",
+   "refs": [
+    "art/refs/piyushgargdev.jpg"
+   ],
+   "prompt": "Turn the young man in the photo into a friendly doodle character that people who know him recognise: thick black hair swept up in a quiff, strong straight dark eyebrows, very light stubble, no glasses, calm focused look with a slight smile. One full-body figure standing, three-quarter view facing left, feet visible, whole body inside the picture with margin. He wears an open jacket in flat sky blue #8FB8DE over a plain white T-shirt, solid black trousers, white sneakers, and holds a stylus pen in one hand. Proportions: head a bit large, about five heads tall. Plain flat white background #FFFFFF."
+  },
+  {
+   "id": "student-walk",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/ref-student.png"
+   ],
+   "prompt": "A classic 8-frame walk cycle of this student in strict side view, walking to the RIGHT, wearing the backpack. A thin white line always separates the two black legs where they overlap. Arms swing opposite to the legs.\nFrame 1, contact: right leg stretched far forward with the heel touching the ground, left leg stretched far back on its toes, left arm forward. Frame 2, down: weight sinks onto the bent right leg in front, left foot peels off behind. Frame 3, passing: right leg straight under the body, left knee bent and passing beside it, foot lifted. Frame 4, up: body at its highest on the toes of the right foot, left leg swinging forward with the knee high.\nFrame 5, contact, mirrored legs: LEFT leg stretched far forward with the heel touching the ground, RIGHT leg stretched far back on its toes, right arm forward. Frame 6, down: weight sinks onto the bent left leg in front, right foot peels off behind. Frame 7, passing: left leg straight under the body, right knee bent and passing beside it, foot lifted. Frame 8, up: highest on the toes of the left foot, right leg swinging forward with the knee high."
+  },
+  {
+   "id": "student-read",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/ref-student.png"
+   ],
+   "prompt": "This student without the backpack sits cross-legged on the ground, three-quarter view facing right, with a very big thick open book lying on the lap. He turns one page. Legs, seat and the book covers stay exactly in the same place in all frames.\nFrame 1: both hands on the book, looking down at it, brows knitted. Frame 2: the right hand takes the corner of the right page and lifts it a little. Frame 3: the page is lifted halfway and curves up. Frame 4: the page stands straight up in the middle of the book, held at the top by the hand. Frame 5: the page falls over to the left side, curved. Frame 6: the page lands flat on the left, hand on it. Frame 7: he scratches the back of his head with one hand, head tilted, puzzled, mouth crooked. Frame 8: he leans closer to the book, eyes wide, one finger following a line."
+  },
+  {
+   "id": "student-climb",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/ref-student.png"
+   ],
+   "prompt": "An 8-frame cycle of this student climbing stairs up to the RIGHT, strict side view, wearing the backpack, body leaning a little forward. Do not draw the stairs. A thin white line always separates the two black legs where they overlap.\nFrame 1: right foot placed on a higher step in front with the knee strongly bent, left leg stretched behind on the lower step. Frame 2: he pushes up, right leg half straight, left foot leaves the ground. Frame 3: right leg straight, left knee passes beside it. Frame 4: left knee lifted high in front, foot in the air. Frame 5: LEFT foot placed on a higher step in front with the knee strongly bent, RIGHT leg stretched behind on the lower step. Frame 6: he pushes up, left leg half straight, right foot leaves the ground. Frame 7: left leg straight, right knee passes beside it. Frame 8: right knee lifted high in front, foot in the air."
+  },
+  {
+   "id": "student-cheer",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/ref-student.png"
+   ],
+   "prompt": "This student without the backpack jumps for joy, front view.\nFrame 1: standing, big smile, arms down. Frame 2: crouching to jump, knees bent, arms swung back. Frame 3: leaving the ground, arms going up. Frame 4: high in the air, both arms up in a V, legs spread, huge laugh, hair flying up. Frame 5: still in the air, knees pulled up, fists up. Frame 6: coming down, legs reaching for the ground, hair up. Frame 7: landing, knees bent, arms out. Frame 8: standing, one fist raised, laughing with closed eyes."
+  },
+  {
+   "id": "hitesh-chai",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/ref-hitesh.png"
+   ],
+   "prompt": "This man sits relaxed on a simple tall wooden stool, three-quarter view facing right, feet on the bar of the stool, with a small clay cup of tea. The stool, legs and hips stay exactly in the same place in all frames.\nFrame 1: cup held at chest height, smiling at us. Frame 2: he lifts the cup towards the mouth. Frame 3: he drinks, cup at the lips, eyes closed. Frame 4: he lowers the cup, happy satisfied face. Frame 5: he starts to explain: mouth open, the free hand comes up, palm open. Frame 6: explaining, the free hand points up with one finger, eyebrows raised. Frame 7: explaining, the free hand spread wide to the side, laughing. Frame 8: the free hand comes back down to the knee, smiling at us."
+  },
+  {
+   "id": "piyush-draw",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/ref-piyush.png"
+   ],
+   "prompt": "This young man stands in three-quarter back view turned to the right, face visible in profile, and draws in the air on an invisible board to the right with his stylus. Do not draw the board or any lines. His feet and legs stay exactly in the same place in all frames.\nFrame 1: arm stretched up to the right, stylus high, looking at its tip. Frame 2: arm moved a bit to the right and down. Frame 3: arm at shoulder height stretched far to the right. Frame 4: arm lower, at chest height, elbow bent. Frame 5: arm at waist height, stylus pointing right. Frame 6: he pulls the arm back and turns the head to us with a slight smile. Frame 7: looking at us, he points with the stylus to the board on the right, mouth open, explaining. Frame 8: he turns back to the board and lifts the arm again."
+  },
+  {
+   "id": "hitesh-bust",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/refs/chaiaurcode.jpg",
+    "art/raw/ref-hitesh.png"
+   ],
+   "prompt": "The first picture is a photo of the man, the second shows how he is drawn. Draw him exactly like in the second picture (dark rectangular glasses, full black beard, flat mustard yellow sweatshirt), but as a big bust: from the top of the hair down to the middle of the chest, both shoulders fully visible, cut off at the bottom by one straight horizontal line. The head has the angle of the photo, turned slightly to the right. In his hand he holds a small ribbed glass of milky tea in front of the chest; the tea is flat brown #C67B3C. Head, shoulders and chest stay in exactly the same place in all frames.\nFrame 1: warm smile, looking at us, glass at chest height. Frame 2: he lifts the glass towards the mouth and looks at it. Frame 3: he sips, glass at the lips, eyes closed. Frame 4: glass a little lower, eyes still closed, blissful smile. Frame 5: glass back at chest height, mouth open, talking, eyebrows up. Frame 6: talking, mouth half open, other shape. Frame 7: laughing with the mouth wide open, eyes nearly closed. Frame 8: warm smile, eyebrows raised, glass at chest height."
+  },
+  {
+   "id": "piyush-bust",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/piyush-bust-pen.png",
+    "art/refs/piyushgargdev.jpg"
+   ],
+   "prompt": "The first picture shows a young man as a doodle, the second is his photo. Draw him exactly like in the first picture (thick black quiff, strong straight eyebrows, light stubble, open sky blue #8FB8DE denim jacket over a white T-shirt), the same big bust: from the top of the hair down to the middle of the chest, both shoulders fully visible, cut off at the bottom by one straight horizontal line, head facing us. IMPORTANT: no pen, no stylus, no pencil, nothing in his hands in any frame. Head, shoulders and chest stay in exactly the same place in all frames.\nFrame 1: calm, slight smile, looking at us, arms down, no hands visible. Frame 2: one eyebrow up, mouth starts to open, arms down. Frame 3: talking, mouth open, one empty open hand comes up in front of the shoulder, palm up. Frame 4: talking, eyebrows up, one finger points straight up. Frame 5: thinking, thumb and finger at the chin, eyes look to the side. Frame 6: talking, mouth half open, both empty hands open in front of the chest. Frame 7: wide friendly grin, arms down. Frame 8: calm, slight smile, eyes closed for a blink, arms down."
+  },
+  {
+   "id": "chai-pour",
+   "style": "scene",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [],
+   "prompt": "An old round Indian tea kettle with a curved spout and a handle on top pours milky tea into a small ribbed tea glass. The kettle floats in the upper left of the cell, the glass stands in the lower right, right under the tip of the spout. No hands, no table. The kettle is plain white with bold black lines and a black knob, the tea is flat brown #C67B3C, nothing else has colour. The glass stays in exactly the same place in all frames.\nFrame 1: kettle upright, glass empty. Frame 2: kettle tilts to the right, glass empty. Frame 3: kettle tilted, a stream of tea leaves the spout and is halfway down. Frame 4: the stream reaches the glass, a little tea in it, a small splash. Frame 5: stream, glass half full. Frame 6: stream, glass nearly full. Frame 7: kettle tilting back, one last drop falls, glass full. Frame 8: kettle upright, glass full with two curls of steam."
+  },
+  {
+   "id": "auto-ride",
+   "style": "scene",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [],
+   "prompt": "An Indian auto rickshaw drives to the RIGHT, strict side view: small, round, black body, flat mustard yellow #F3C24F canvas roof and a yellow stripe, one wheel in front and one visible behind, open side. A friendly driver with a big moustache and a white cap holds the handlebar. The vehicle stays in the same place in all frames and has the same size.\nOver the 8 frames, which form a loop: the body bounces a little up and down on its springs while the wheels stay on the ground, the wheel spokes turn a bit further in every frame, the driver's cap hops, and small white puffs of smoke leave the exhaust at the back on the left, grow and drift away."
+  },
+  {
+   "id": "student-laptop",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/ref-student.png"
+   ],
+   "prompt": "This student without the backpack sits on a simple chair at a small desk with an open laptop, strict side view facing RIGHT. Chair, desk, laptop, legs and feet stay in exactly the same place in all frames.\nFrame 1: both hands on the keyboard, looking at the screen. Frame 2: one hand lifted, the other pressing a key. Frame 3: the other hand lifted. Frame 4: as frame 2, leaning closer to the screen. Frame 5: he lifts one arm high to hit the last key, big grin. Frame 6: the hand hits the key, three small impact lines. Frame 7: he leans back with both hands behind the head, satisfied smile. Frame 8: he looks at the screen, eyebrows up, mouth open, amazed."
+  },
+  {
+   "id": "guard-gate",
+   "style": "wide",
+   "aspect": "4:3",
+   "size": "2K",
+   "refs": [
+    "art/raw/ref-student.png"
+   ],
+   "prompt": "A school gate with a security guard. On the left the student from the reference with his backpack, in the middle a barrier: a short post with a long striped black and white arm that reaches to the right across the way, right behind the post stands the guard: an older friendly man with a big moustache, a peaked cap, a flat sky blue #8FB8DE shirt and black trousers. The post and the guard's feet stay in exactly the same place in all frames.\nFrame 1: the arm is down, the guard holds up his flat hand: stop. The student stands in front of it. Frame 2: the student holds up a small card, the guard bends forward to look at it, arm down. Frame 3: the guard nods with a thumbs up, arm down, the student smiles. Frame 4: the arm of the barrier is halfway up, the student starts to walk. Frame 5: the arm points straight up, the student walks past the post, the guard waves him through. Frame 6: the student has walked on and is at the far right, the arm is halfway down again, the guard salutes."
+  },
+  {
+   "id": "paper-tumble",
+   "style": "scene",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [],
+   "prompt": "One sheet of white paper with a few black scribbled lines tumbles through the air. The eight frames are one full turn: Frame 1: front side, slightly tilted, one corner curled. Frame 2: turned away, narrower and curved. Frame 3: nearly edge-on, a thin curved strip. Frame 4: back side without lines, curved. Frame 5: back side, wide, tilted the other way. Frame 6: back side, narrow and curved. Frame 7: nearly edge-on again. Frame 8: front side coming back, curved. No colour."
+  },
+  {
+   "id": "doodles-chai",
+   "style": "objects",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [],
+   "prompt": "(1) a small ribbed glass of milky tea with two curls of steam, (2) a plate with three round biscuits, (3) a wire carrier with a handle that holds four small glasses of tea, (4) a samosa with a bite missing, (5) a studio microphone on a small stand, (6) a glowing light bulb with short rays, (7) a glass of water, (8) a waiter's round tray with a cloche. Accent colours: tea flat brown #C67B3C; biscuits, samosa and bulb flat mustard yellow #F3C24F; everything else white and black."
+  },
+  {
+   "id": "doodles-code",
+   "style": "objects",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [],
+   "prompt": "(1) an open laptop with a pair of angle brackets and a slash on the screen, (2) a database as three stacked discs, (3) a server rack with small round lamps, (4) a terminal window with a prompt sign and a cursor block, (5) a pair of big fat curly braces, (6) one single folding cinema seat, (7) a friendly bug with six legs and two feelers, (8) a stylus pen with a short curved line at its tip. Accent colours: flat coral #F2766B and flat sky blue #8FB8DE; everything else white and black."
+  },
+  {
+   "id": "chai-stall",
+   "style": "single",
+   "aspect": "1:1",
+   "size": "2K",
+   "refs": [],
+   "prompt": "A tiny Indian roadside tea stall, front view: a wooden counter on two wheels, a striped awning in white and flat coral #F2766B, a blank white sign board on top, on the counter a round kettle on a small stove with steam, a row of small ribbed tea glasses with flat brown #C67B3C tea and a jar of biscuits. Nobody in it."
+  },
+  {
+   "id": "girl-confused",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/ref-student.png"
+   ],
+   "prompt": "The reference only shows the drawing style, line thickness and proportions. Draw a DIFFERENT person: an Indian college girl, about 20, one long thick black braid over the shoulder, big round glasses, loose kurta in flat mint green #9CCFB1 to the knees, solid black trousers, white sneakers. She stands, three-quarter view facing right, holding one large sheet of paper with black scribbled lines. Her feet stay exactly in the same place in all frames.\nFrame 1: she reads the sheet held in both hands, brows knitted. Frame 2: she brings the sheet very close to her glasses. Frame 3: she holds the sheet far away with stretched arms, squinting. Frame 4: she turns the sheet sideways, head tilted. Frame 5: the sheet is upside down now, head tilted the other way. Frame 6: she lowers the sheet with one hand and scratches her head with the other, mouth crooked. Frame 7: she looks at us and shrugs, both palms up, the sheet in one hand, eyebrows high. Frame 8: she sighs with closed eyes, shoulders low, the sheet hanging down in one hand."
+  },
+  {
+   "id": "dev-confused",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/ref-student.png"
+   ],
+   "prompt": "The reference only shows the drawing style, line thickness and proportions. Draw a DIFFERENT person: a young Sikh man, about 23, with a neat turban in flat mustard yellow #F3C24F, a short full black beard, a plain white T-shirt, solid black trousers, white sneakers. He stands, front view turned slightly to the left. Nothing in his hands. His feet stay exactly in the same place in all frames.\nFrame 1: he looks down to the ground at the left, brows knitted, arms hanging. Frame 2: he strokes his beard with one hand, thinking. Frame 3: he looks up, one finger raised, as if he had got it, mouth open. Frame 4: the finger sinks, the face falls, he did not get it. Frame 5: he scratches the side of his turban with one hand, mouth crooked. Frame 6: he holds his head with both hands, eyes wide open. Frame 7: he throws both arms up in despair, mouth wide open. Frame 8: he covers his face with one hand, shoulders low."
+  },
+  {
+   "id": "engine",
+   "style": "scene",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [],
+   "prompt": "A funny little machine that eats paper and turns it into lessons, strict front view. The body is one plain white box with round corners on four short solid black legs. On top of the body sits a wide open funnel in flat coral #F2766B. In the middle of the front is one big round window; behind it two big gears in flat mustard yellow #F3C24F that touch each other. Next to the funnel stands a small round signal lamp on a short stalk. On the LEFT side of the body, at half height, a small square plate with a black slot for a key. On the RIGHT side of the body, at half height, a wide short pipe in flat sky blue #8FB8DE that comes out of the body and opens to the right. Under the window a small round gauge with one needle, and a few rivets. Nothing else has colour. The four legs stay in exactly the same place in all frames.\nFrame 1: at rest, the lamp is off, the needle points left. Frame 2: the body stretches up a little as if it took a breath, the funnel is wide open. Frame 3: the body is squashed down a little, the lamp shines with short rays, the gears have turned by half a tooth. Frame 4: the body leans a little to the left, the gears have turned further, one small white puff of steam above the lamp. Frame 5: the body leans a little to the right, the gears have turned further, two small white puffs of steam, the needle points up. Frame 6: the body leans a little to the left again, the gears have turned further, the needle points right, the pipe has a round bulge near the body. Frame 7: the body is squashed down, the round bulge is now at the open end of the pipe. Frame 8: the body stretches up, the open end of the pipe is wide and three short lines come out of it, the lamp shines with short rays."
+  },
+  {
+   "id": "girl-happy",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/girl-confused.png"
+   ],
+   "prompt": "Exactly the girl of the reference: long thick black braid over the shoulder, big round glasses, mint green #9CCFB1 kurta to the knees, solid black trousers, white sneakers. Now she has understood everything and is happy. There is NO paper in her hands. She stands, three-quarter view facing right. Her feet stay exactly in the same place in all frames.\nFrame 1: she smiles, both hands held together under the chin. Frame 2: hands apart in front of her, about to clap, mouth open in a laugh. Frame 3: hands clapped together, two short lines next to them. Frame 4: hands apart again, eyes closed, laughing. Frame 5: hands clapped together again, two short lines next to them. Frame 6: one fist goes up high, the braid swings, big laugh. Frame 7: both arms up in the air, open hands, big laugh. Frame 8: the arms come down to the hips, proud smile."
+  },
+  {
+   "id": "dev-happy",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/dev-confused.png"
+   ],
+   "prompt": "Exactly the man of the reference: neat mustard yellow #F3C24F turban, short full black beard, plain white T-shirt, solid black trousers, white sneakers. Now he has understood everything and is happy. Nothing in his hands. He stands, front view turned slightly to the left. His feet stay exactly in the same place in all frames.\nFrame 1: arms hanging, big smile. Frame 2: one finger raised, eyes wide open, mouth open: he has got it. Frame 3: a fist in front of the chest, a determined grin. Frame 4: the fist goes up high above the head, mouth wide open in a cheer. Frame 5: the fist comes back down to the chest, laughing. Frame 6: the fist up high again, eyes closed, laughing. Frame 7: both thumbs up in front of the chest, big smile. Frame 8: both thumbs up, one eye winking."
+  },
+  {
+   "id": "piyush-stand",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/piyush-bust.png",
+    "art/raw/piyush-draw.png"
+   ],
+   "prompt": "Exactly the young man of the references: short messy black hair, light stubble, open blue denim shirt over a white T-shirt, black trousers, white sneakers. No pen, no stylus, nothing in his hands in any frame. He stands, whole body from head to shoes, front view turned slightly to the left, relaxed and friendly. His feet stay exactly in the same place in all frames.\nFrame 1: hands in his pockets, small smile. Frame 2: one hand open to the side, mouth open, explaining. Frame 3: both hands open in front of the chest, mouth open, explaining. Frame 4: both hands in front of the chest, clapping, palms apart. Frame 5: clapping, palms together, laughing. Frame 6: clapping, palms apart, laughing. Frame 7: one thumb up, big smile. Frame 8: arms crossed, content smile."
+  }
+ ]
+}
