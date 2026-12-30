@@ -15,3 +15,8 @@ next-env.d.ts
 # Drafts, and photos that are only needed to draw the figures.
 /art/old-lessons
 /art/refs
+
+# Pictures and voices stay on this computer: nobody else may use them.
+/public/art
+/public/people
+/public/lesson
