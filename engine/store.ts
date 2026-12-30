@@ -17,6 +17,18 @@ export interface TalkRow { lesson: string; lang: string; style: string; hash: st
 
 export const hash = (s: string | Uint8Array): string => createHash('sha256').update(s).digest('hex').slice(0, 16);
 
+/** A lesson that only one reader gets is kept under a name of its own. */
+export const ownName = (lesson: string, reader: string): string => `${reader}~${lesson}`;
+export const lessonOf = (name: string): string => name.slice(name.indexOf('~') + 1);
+const today = (): string => new Date().toISOString().slice(0, 10);
+/** One name for all ways to write a link: http or https, www or not, a slash at the end or not, and without the marks of advertisers. */
+export function linkName(link: string): string {
+  const url = new URL(link);
+  for (const k of [...url.searchParams.keys()]) if (/^(utm_\w+|fbclid|gclid|ref|ref_src)$/i.test(k)) url.searchParams.delete(k);
+  url.searchParams.sort();
+  return `${url.host.replace(/^www\./, '')}${url.pathname.replace(/\/(index\.html?)?$/, '')}${url.search}`;
+}
+
 const TABLES = `
 create table if not exists docs (id text primary key, url text not null, title text not null, origin text not null, state text not null, note text, total int not null default 0, done int not null default 0, checked int not null default 0);
 create table if not exists pages (doc text not null, url text not null, nr int not null, depth int not null, grp text, title text not null, md text, state text not null, note text, etag text, modified text, hash text, words int not null default 0, gaps text not null default '[]', primary key (doc, url)) without rowid;
@@ -26,6 +38,11 @@ create table if not exists chapters (doc text not null, nr int not null, title t
 create table if not exists lessons (id text primary key, doc text not null, chapter int not null, nr int not null, title text not null, page text not null, anchor text, kind text not null, words int not null, hash text not null, refs text not null, part int not null, parts int not null) without rowid;
 create index if not exists lessons_doc on lessons (doc, nr);
 create table if not exists talks (lesson text not null, lang text not null, style text not null, hash text not null, state text not null, note text, model text not null, made int not null, talk text, primary key (lesson, lang, style)) without rowid;
+create index if not exists pages_url on pages (url);
+create table if not exists links (link text primary key, doc text not null) without rowid;
+create table if not exists noise (doc text primary key, lines text not null) without rowid;
+create table if not exists counts (day text not null, what text not null, name text not null, n int not null, primary key (day, what, name)) without rowid;
+create table if not exists voices (doc text primary key, most int not null, used int not null) without rowid;
 create virtual table if not exists words using fts5 (text, section unindexed, doc unindexed, tokenize = 'porter unicode61');
 `;
 
@@ -73,6 +90,29 @@ export class Store {
   /** One more page is read. */
   async step(id: string): Promise<void> {
     this.run('update docs set done = done + 1 where id = ?', id);
+  }
+
+  /** The docs that a link leads to, if we have read them: somebody gave this link before, or it is one of their pages. */
+  async docOf(link: string): Promise<string | undefined> {
+    const [known] = this.all<{ doc: string }>('select l.doc from links l join docs d on d.id = l.doc where l.link = ?', linkName(link));
+    if (known) return known.doc;
+    const bare = link.replace(/#.*$/, '').replace(/\/$/, '');
+    return this.all<{ doc: string }>("select p.doc from pages p join docs d on d.id = p.doc where p.url in (?, ?) and p.state = 'ready' and d.state = 'ready' and d.origin <> 'one page' order by d.total desc limit 1", bare, `${bare}/`)[0]?.doc;
+  }
+  async saveLink(link: string, doc: string): Promise<void> {
+    this.run('insert or replace into links (link, doc) values (?, ?)', linkName(link), doc);
+  }
+  /** Whoever gets true looks again whether these docs have changed. Of many at the same moment only one gets it. */
+  async claim(id: string, checked: number, now: number): Promise<boolean> {
+    return Number(this.db.prepare('update docs set checked = ? where id = ? and checked = ?').run(now, id, checked).changes) > 0;
+  }
+
+  /** Lines that stand on many pages of these docs and teach nothing. If only one page is read again, nobody could find them out. */
+  async noise(doc: string): Promise<string[]> {
+    return JSON.parse(this.all<{ lines: string }>('select lines from noise where doc = ?', doc)[0]?.lines ?? '[]') as string[];
+  }
+  async saveNoise(doc: string, lines: string[]): Promise<void> {
+    this.run('insert or replace into noise (doc, lines) values (?, ?)', doc, JSON.stringify(lines));
   }
 
   async pages(doc: string): Promise<PageRow[]> {
@@ -164,9 +204,33 @@ export class Store {
   async saveTalk(t: TalkRow): Promise<void> {
     this.run('insert or replace into talks (lesson, lang, style, hash, state, note, model, made, talk) values (?, ?, ?, ?, ?, ?, ?, ?, ?)', t.lesson, t.lang, t.style, t.hash, t.state, t.note ?? null, t.model, t.made, t.talk === undefined ? null : JSON.stringify(t.talk));
   }
-  /** Which lessons of these docs are written already. */
-  async written(doc: string): Promise<{ lesson: string; lang: string; style: string }[]> {
-    return this.all('select t.lesson, t.lang, t.style from talks t join lessons l on l.id = t.lesson and l.hash = t.hash where l.doc = ? and t.state = ?', doc, 'ready');
+  /** Which lessons of these docs are written already, for everybody or only for this reader. */
+  async written(doc: string, reader = ''): Promise<{ lesson: string; lang: string; style: string }[]> {
+    return this.all('select distinct l.id as lesson, t.lang, t.style from lessons l join talks t on t.lesson in (l.id, ?2 || l.id) and l.hash = t.hash where l.doc = ?1 and t.state = ?3', doc, reader && ownName('', reader), 'ready');
+  }
+
+  /** Counts something for today and gives back how many there are now. It is one single step, so two servers never count the same number. */
+  async count(what: string, n = 1, name = ''): Promise<number> {
+    return this.all<{ n: number }>('insert into counts (day, what, name, n) values (?, ?, ?, ?) on conflict (day, what, name) do update set n = n + excluded.n returning n', today(), what, name, Math.round(n))[0]!.n;
+  }
+  async counted(what: string, day = today()): Promise<number> {
+    return this.all<{ n: number }>('select coalesce(sum(n), 0) as n from counts where what = ? and day = ?', what, day)[0]!.n;
+  }
+  /** Everything that was counted since then, the highest number first. */
+  async counts(what: string, since = ''): Promise<{ name: string; n: number }[]> {
+    return this.all('select name, sum(n) as n from counts where what = ? and day >= ? group by name order by n desc', what, since);
+  }
+
+  /** The credits that somebody has agreed to for the voice of these docs, and how many of them are used. */
+  async voice(doc: string): Promise<{ most: number; used: number } | undefined> {
+    return this.all<{ most: number; used: number }>('select most, used from voices where doc = ?', doc)[0];
+  }
+  async agreeVoice(doc: string, most: number): Promise<void> {
+    this.run('insert into voices (doc, most, used) values (?, ?, 0) on conflict (doc) do update set most = excluded.most', doc, most);
+  }
+  /** Takes credits for a recording, but only if so many are left. What was not needed comes back as a number below zero. */
+  async takeVoice(doc: string, credits: number): Promise<boolean> {
+    return Number(this.db.prepare('update voices set used = used + ? where doc = ? and (? <= 0 or used + ? <= most)').run(credits, doc, credits, credits).changes) > 0;
   }
 }
 const COMMON = new Set('the a an is are was were be been do does did how what why when where which who to of in on for and or not with it its this that these those can could should would will my your i you we they there from as at by if so kya hai ka ki ke ko kaise kyun kab kahan aur mein me se ye yeh wo woh hota hoti hote karna karta kare'.split(' '));

@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { fail, reply } from '@/engine/http';
+import { fail, readerOf, reply } from '@/engine/http';
 import { running } from '@/engine/jobs';
 import { coverage } from '@/engine/map';
 import { store } from '@/engine/store';
@@ -14,7 +14,7 @@ export function GET(req: NextRequest, ctx: RouteContext<'/api/docs/[id]'>): Prom
     // The server was started again in the middle of the reading.
     if (doc.state === 'reading' && !running(`docs ${id}`)) return Response.json({ ...head, state: 'stopped' });
     if (doc.state !== 'ready') return Response.json(head);
-    const [chapters, lessons, sections, pages, written] = await Promise.all([store().chapters(id), store().lessons(id), store().sections(id), store().pages(id), store().written(id)]);
+    const [chapters, lessons, sections, pages, written] = await Promise.all([store().chapters(id), store().lessons(id), store().sections(id), store().pages(id), store().written(id, readerOf(req))]);
     const { blocks, held } = coverage(sections, lessons);
     const ready = new Map<string, string[]>();
     for (const w of written) ready.set(w.lesson, [...(ready.get(w.lesson) ?? []), `${w.style}-${w.lang}`]);
