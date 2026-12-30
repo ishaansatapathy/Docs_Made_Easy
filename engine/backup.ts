@@ -7,14 +7,16 @@ import { home, type Store } from './store';
 const DAYS = 7;
 const NAME = /^docs-\d{4}-\d\d-\d\d\.db$/;
 
-/** One copy of the database for every day. Recordings never change, so only the new ones are copied, and none is ever deleted. */
-export async function copy(store: Store, folder: string, day = new Date().toISOString().slice(0, 10)): Promise<{ file: string; voices: number }> {
+/** One copy of the database for every day. A database on a server is copied by its company, so then only the recordings are ours to keep. Recordings never change, so only the new ones are copied, and none is ever deleted. */
+export async function copy(store: Store, folder: string, day = new Date().toISOString().slice(0, 10)): Promise<{ file?: string; voices: number }> {
   await mkdir(join(folder, 'voice'), { recursive: true });
   const file = join(folder, `docs-${day}.db`);
   // Under its real name only when it is whole.
-  await rm(`${file}.part`, { force: true });
-  await store.copyTo(`${file}.part`);
-  await rename(`${file}.part`, file);
+  if (store.copies) {
+    await rm(`${file}.part`, { force: true });
+    await store.copyTo(`${file}.part`);
+    await rename(`${file}.part`, file);
+  }
   const there = new Set(await readdir(join(folder, 'voice')));
   const fresh = (await readdir(join(home(), 'voice')).catch(() => [] as string[])).filter((f) => !there.has(f) && !f.endsWith('.part'));
   for (const f of fresh) {
@@ -23,7 +25,7 @@ export async function copy(store: Store, folder: string, day = new Date().toISOS
   }
   const old = (await readdir(folder)).filter((f) => NAME.test(f)).sort().slice(0, -DAYS);
   for (const f of old) await rm(join(folder, f));
-  return { file, voices: fresh.filter((f) => f.endsWith('.mp3')).length };
+  return { ...(store.copies ? { file } : {}), voices: fresh.filter((f) => f.endsWith('.mp3')).length };
 }
 
 /** Makes a copy now and then every day, as long as this server runs. */

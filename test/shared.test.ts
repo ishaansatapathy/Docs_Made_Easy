@@ -9,6 +9,7 @@ import { after, before, test } from 'node:test';
 import type { Ai, Company } from '../engine/ai';
 import type { Problem } from '../engine/check';
 import type { Written } from '../engine/write';
+import { open } from './open';
 
 process.env.ENGINE_ALLOW_LOCAL = '1';
 const { answerId, answered, same } = await import('../engine/doubt');
@@ -34,7 +35,7 @@ const server = createServer((req, res) => {
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', etag }).end(`<!doctype html><html><head><title>${name(path)} | Kettle</title></head><body><nav class="sidebar"><ul>${Object.keys(pages).map((p) => `<li><a href="/docs/${p}">${name(p)}</a></li>`).join('')}</ul></nav><main><article><h1>${name(path)}</h1><p>${pages[path]}</p><p>Was this page helpful?</p></article></main></body></html>`);
 });
 const folder = mkdtempSync(join(tmpdir(), 'shared-'));
-const store = new Store(join(folder, 'docs.db'));
+const store = await open(join(folder, 'docs.db'));
 let site = '';
 let doc = '';
 before(async () => {
@@ -195,7 +196,7 @@ test('many lessons at once wait in line, and the same one is written once', asyn
   await start('m999 story en', work);
 });
 test('numbers are counted in one step, and the statistics know what was saved', async () => {
-  const s = new Store(join(folder, 'counts.db'));
+  const s = await open(join(folder, 'counts.db'));
   try {
     assert.deepEqual(await Promise.all([s.count('our key'), s.count('our key'), s.count('our key', 3)]), [1, 2, 5]);
     await s.count('voice credits', 350.4);

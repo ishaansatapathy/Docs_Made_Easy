@@ -7,6 +7,7 @@ import { after, test } from 'node:test';
 import type { Ai } from '../engine/ai';
 import type { LessonRow, TalkRow } from '../engine/store';
 import type { Written } from '../engine/write';
+import { open } from './open';
 
 const folder = mkdtempSync(join(tmpdir(), 'voice-'));
 Object.assign(process.env, { ENGINE_DATA: folder, ELEVENLABS_API_KEY: 'test-key', VOICE_STORY: 'testvoice0001', VOICE_STORY_EN: 'testvoice0002', VOICE_PROBLEM: 'testvoice0003', VOICE_PER_DAY: '100000' });
@@ -18,7 +19,7 @@ globalThis.fetch = (url) => {
 const { hash, Store } = await import('../engine/store');
 const { agree, docsVoice, follow, scriptOf, speak, voiceOf } = await import('../engine/voice');
 
-const store = new Store(join(folder, 'docs.db'));
+const store = await open(join(folder, 'docs.db'));
 after(() => {
   store.close();
   rmSync(folder, { recursive: true, force: true });

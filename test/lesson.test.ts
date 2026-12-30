@@ -12,6 +12,7 @@ import { hash, Store } from '../engine/store';
 import { mend, Talk } from '../engine/talk';
 import { teach, writeLesson, type Written } from '../engine/write';
 import { read } from '../lib/class/types';
+import { open } from './open';
 
 const CODE = "const kettle = require('kettle');\nconst pot = kettle({ target: 96 });\npot.on('ready', () => {\n  pot.pour('cup');\n});";
 const BLOCKS = [
@@ -154,7 +155,7 @@ test('an answer that is no lesson is asked for again, and in the end it is an er
 });
 test('a lesson is written once and kept, a question is answered from the docs', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'lesson-'));
-  const store = new Store(join(folder, 'docs.db'));
+  const store = await open(join(folder, 'docs.db'));
   try {
     await store.saveDoc({ id: 'k', url: 'https://example.com/docs', title: 'Kettle', from: 'menu', state: 'ready', total: 1, done: 1, checked: Date.now() });
     await store.savePages('k', [{ url: pieces[0]!.page, nr: 0, depth: 0, title: 'Heating', state: 'ready', words: 60, gaps: [] }]);

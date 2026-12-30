@@ -40,7 +40,7 @@ const idOf = ({ found }: Opened): string => docId(found.from === 'one page' ? fo
  * Finds out what stands behind the link. Docs that we have open at once, without a look at their website. If they are older than a day, go() reads what has changed, and until then everybody learns from the saved ones.
  * allow: is called before new docs are read, and may throw.
  */
-export async function begin(store: Store, source: Source, allow?: () => void): Promise<{ id: string; go?: () => Promise<void> }> {
+export async function begin(store: Store, source: Source, allow?: () => Promise<void> | void): Promise<{ id: string; go?: () => Promise<void> }> {
   const address = source.file ? undefined : link(source.link ?? '').href;
   const known = source.file ? hash(source.file.data) : await store.docOf(address!);
   const saved = known === undefined ? undefined : await store.doc(known);
@@ -49,7 +49,7 @@ export async function begin(store: Store, source: Source, allow?: () => void): P
     // One page alone may have become whole docs in the meantime. That is worth a look.
     if (saved.from !== 'one page') return { id: saved.id, go: () => refresh(store, saved) };
   }
-  allow?.();
+  await allow?.();
   const opened: Opened = source.file ? await openFile(source.file.data, source.file.name) : await openLink(address!);
   const { found } = opened;
   const id = source.file ? hash(source.file.data) : idOf(opened);

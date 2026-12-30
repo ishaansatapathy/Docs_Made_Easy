@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { open } from './open';
 
 process.env.ENGINE_ALLOW_LOCAL = '1';
 const { begin } = await import('../engine/ingest');
@@ -35,7 +36,7 @@ const html = (path: string): string => `<!doctype html><html lang="en"><head><ti
 <main><article>${PAGES[path]}</article></main><footer><p>Was this page helpful? zqfooter</p><p>We use cookies zqcookie</p></footer><script>var zqscript = 1;</script></body></html>`;
 
 const folder = mkdtempSync(join(tmpdir(), 'kettle-'));
-const store = new Store(join(folder, 'docs.db'));
+const store = await open(join(folder, 'docs.db'));
 /** How often a page of the docs was read. */
 let asked = 0;
 const server = createServer((req, res) => {

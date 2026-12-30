@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import type { Ai } from '../engine/ai';
+import { open } from './open';
 
 const folder = mkdtempSync(join(tmpdir(), 'reliable-'));
 Object.assign(process.env, { ENGINE_DATA: folder });
@@ -16,7 +17,7 @@ const { Breaker } = await import('../engine/limits');
 const { hash, Store } = await import('../engine/store');
 const { recording } = await import('../engine/voice');
 
-const store = new Store(join(folder, 'docs.db'));
+const store = await open(join(folder, 'docs.db'));
 after(() => {
   store.close();
   rmSync(folder, { recursive: true, force: true });
@@ -95,14 +96,15 @@ test('a recording is read in parts, and only a real name opens a file', async ()
   assert.equal(Buffer.from((await recording('00112233445566aa.mp3'))!.data).toString(), '0123456789');
   for (const name of ['../docs.db', '00112233445566aa.json', 'ffffffffffffffff.mp3']) assert.equal(await recording(name), undefined);
 });
-test('a copy can take the place of the lost data, and old copies go', async () => {
+// A server makes its own copies.
+test('a copy can take the place of the lost data, and old copies go', { skip: process.env.TEST_DB === 'server' }, async () => {
   const to = join(folder, 'copies');
   for (let d = 1; d <= 9; d++) await copy(store, to, `2026-01-0${d}`);
   const { file, voices } = await copy(store, to, '2026-01-09');
   assert.equal(voices, 0, 'recordings are copied once');
   assert.deepEqual(readdirSync(to).filter((f) => f.endsWith('.db')).length, 7);
   assert.deepEqual(readdirSync(join(to, 'voice')), ['00112233445566aa.mp3']);
-  const again = new Store(file);
+  const again = new Store(file!);
   try {
     assert.equal((await again.talk('a', 'en', 'story'))!.state, 'ready');
     assert.equal(await again.works(), true);
@@ -115,4 +117,20 @@ test('whoever watches the server sees how full it is', async () => {
   assert.deepEqual(load().write, { running: 1, waiting: 0 });
   await go;
   assert.deepEqual(load().write, { running: 0, waiting: 0 });
+});
+test('we hear about trouble once, and again only after some hours', async () => {
+  const { look } = await import('../engine/alert');
+  const s = await open(join(folder, 'alert.db'));
+  const [was, now] = [{ said: new Map<string, number>() }, Date.now()];
+  assert.deepEqual(await look(s, was, now), []);
+  await s.count('error', 6, 'GET /api/docs');
+  assert.match((await look(s, was, now + 1000)).join(), /^6 errors .* GET \/api\/docs/);
+  assert.deepEqual(await look(s, was, now + 2000), [], 'no new ones');
+  await s.count('our key', 81);
+  assert.match((await look(s, was, now + 3000)).join(), /^81 of 100 lessons/);
+  assert.deepEqual(await look(s, was, now + 4000), []);
+  await s.close();
+  assert.match((await look(s, was, now + 5000)).join(), /database does not answer/);
+  assert.deepEqual(await look(s, was, now + 6000), []);
+  assert.equal((await look(s, was, now + 7 * 3600_000)).length, 1);
 });
