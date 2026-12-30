@@ -25,6 +25,8 @@ export function POST(req: NextRequest, ctx: RouteContext<'/api/lessons/[id]/talk
     const [lesson, row] = await Promise.all([store().lesson(id), store().talk(id, lang, style)]);
     if (lesson && !(row?.state === 'ready' && row.hash === lesson.hash) && !running(`${id} ${style} ${lang}`)) {
       const ai = aiOf(req);
+      // The AI on this computer needs a lot of memory. It only writes what somebody has opened, nothing ahead.
+      if (ai.company === 'ollama' && req.nextUrl.searchParams.has('ahead')) return now(id, { style, lang });
       const work = start(`${id} ${style} ${lang}`, (say) => teach(store(), id, style, lang, ai, say));
       after(() => work);
     }
