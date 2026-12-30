@@ -134,6 +134,34 @@ a { color: inherit; }
   .how__stage { height: 250px; }
 }
 
+/* Teachers */
+.teach { position: relative; padding-block: clamp(5rem, 14vh, 9rem) 0; overflow: clip; }
+.teach__head { display: grid; justify-items: center; gap: 1.1rem; text-align: center; }
+.teach__head .display { font-size: clamp(2.9rem, 7.4vw, 7.4rem); }
+.teach__two { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(2rem, 6vw, 7rem); margin-top: clamp(7rem, 20vh, 11rem); }
+.person { display: grid; justify-items: center; }
+.person__world { position: relative; width: min(100%, 560px); display: grid; justify-items: center; }
+.person__frame { position: relative; width: min(66%, 370px); aspect-ratio: 1 / 1.04; }
+.person__paper { position: absolute; inset: 0; background: var(--back); }
+.person__bust { position: absolute; bottom: 0; left: 50%; height: 122%; translate: -50% 0; transform-origin: 50% 100%; }
+.person__clip { position: absolute; inset: 0; clip-path: inset(0); }
+.person__photo { position: absolute; inset: 0; width: 100%; height: 100%; }
+.person__item { position: absolute; z-index: 3; }
+.person__item .thing { width: 100%; }
+.person h3 { margin-top: 1.9rem; font: 800 clamp(2rem, 3.2vw, 3.1rem)/1 var(--hand); letter-spacing: -0.03em; }
+.person .btn { margin-top: 1.1rem; }
+.teach__demo { margin: clamp(2.5rem, 7vh, 4rem) auto 0; text-align: center; color: var(--mute); font-size: 0.98rem; }
+.road { position: relative; height: clamp(190px, 22vw, 290px); margin-top: clamp(2rem, 7vh, 4rem); border-bottom: 3px solid var(--ink); }
+.road__train { position: absolute; bottom: -3px; right: 100%; display: flex; align-items: flex-end; will-change: transform; }
+.road__auto { height: clamp(140px, 16vw, 215px); }
+.road__rope { width: clamp(30px, 5vw, 70px); height: 3px; margin-bottom: clamp(48px, 5.4vw, 74px); background: var(--ink); }
+.road__sign { position: relative; margin-bottom: clamp(18px, 2vw, 28px); padding: clamp(0.7rem, 1.4vw, 1.2rem) clamp(1.2rem, 2.4vw, 2.2rem); font: 800 clamp(1.4rem, 3vw, 2.7rem)/1.1 var(--hand); letter-spacing: -0.02em; white-space: nowrap; }
+.road__sign span { position: relative; }
+@media (max-width: 860px) {
+  .teach__two { grid-template-columns: 1fr; gap: 8.5rem; margin-top: 7rem; }
+  .person__world { width: min(88%, 460px); }
+}
+
 /* The board: a player with chapters on the left and a canvas that draws itself */
 .class { --room: clamp(5rem, 14vh, 9rem); padding-block: var(--room); scroll-margin-top: calc(-0.9 * var(--room)); overflow: clip; }
 .class__head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1.2rem 2rem; }
