@@ -9,7 +9,9 @@ import { Shelf } from '@/components/Shelf';
 import { SmoothScroll } from '@/components/SmoothScroll';
 import { Stairs } from '@/components/Stairs';
 import { Teachers } from '@/components/Teachers';
+import { Tools } from '@/components/Tools';
 import { Ways } from '@/components/Ways';
+import { examples } from '@/engine/diagram';
 
 export default function Page() {
   return (
@@ -24,6 +26,7 @@ export default function Page() {
         <Teachers />
         <Board />
         <Ways />
+        <Tools examples={examples()} />
         <Shelf />
         <Stairs />
         <Keys />
