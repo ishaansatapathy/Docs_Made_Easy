@@ -4,7 +4,7 @@
 // Needs ffmpeg, ELEVENLABS_API_KEY and the project folder as the working folder.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { markOf, pausesFor } from './pauses.mjs';
@@ -43,13 +43,13 @@ const RATE = 44100;
 const inside = (...name) => join(/* turbopackIgnore: true */ process.cwd(), ...name);
 const RAW = inside('art', 'raw', 'voice');
 const ff = (args, input) => new Promise((ok, no) => {
-  const run = spawn('ffmpeg', ['-v', 'error', ...args]);
+  const run = spawn('ffmpeg', ['-v', 'error', ...args], { timeout: 180_000 });
   const out = [];
   let why = '';
   run.stdout.on('data', (d) => out.push(d));
   run.stderr.on('data', (d) => (why += d));
   run.on('error', no);
-  run.on('close', (code) => (code ? no(new Error(`ffmpeg: ${why.slice(0, 400)}`)) : ok(Buffer.concat(out))));
+  run.on('close', (code) => (code !== 0 ? no(new Error(`ffmpeg: ${why.slice(0, 400)}`)) : ok(Buffer.concat(out))));
   run.stdin.on('error', () => undefined);
   run.stdin.end(input);
 });
@@ -79,19 +79,21 @@ async function send(body, voice, file, bill) {
   try {
     for (let go = 1; ; go++) {
       const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}/with-timestamps?output_format=mp3_44100_128`, {
-        method: 'POST', headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify(body),
+        method: 'POST', headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(240_000),
       });
       if (res.ok) {
         bill.paid += Number(res.headers.get('character-cost') ?? 0);
         const answer = await res.json();
         mkdirSync(RAW, { recursive: true });
-        writeFileSync(file, JSON.stringify(answer));
+        // First under another name: half a file would be broken forever, and it is paid.
+        writeFileSync(`${file}.part`, JSON.stringify(answer));
+        renameSync(`${file}.part`, file);
         return answer;
       }
       const why = (await res.text()).slice(0, 300);
       // Busy, or the voice is just being added to the account: try again.
-      if (go === 4 || ![409, 429].includes(res.status)) throw new Error(`ElevenLabs ${res.status}: ${why}`);
-      await new Promise((r) => setTimeout(r, 2500));
+      if (go === 4 || ![409, 429, 500, 502, 503].includes(res.status)) throw new Error(`ElevenLabs ${res.status}: ${why}`);
+      await new Promise((r) => setTimeout(r, 2000 * go * (0.75 + Math.random() / 2)));
     }
   } finally {
     // The next one takes the place, or it is free.

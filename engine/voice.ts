@@ -1,6 +1,6 @@
 // The recorded voice of a lesson. It costs credits of our account. So somebody is asked, once for all lessons of the docs, and sees the total.
 // That total is a limit: a lesson is recorded when somebody gets to it, and never more than was agreed. On a public server every day has a limit too.
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Lang, Style, Timing } from '../lib/class/types';
 import { cost, record } from '../pipeline/record.mjs';
@@ -10,7 +10,7 @@ import { LOCAL } from './http';
 import { running, start } from './jobs';
 import { Recent } from './limits';
 import { spoken } from './prompt';
-import { hash, lessonOf, type Store, type TalkRow } from './store';
+import { hash, home, lessonOf, type Store, type TalkRow } from './store';
 import { bare, wordsOf } from './talk';
 import type { Written } from './write';
 
@@ -26,7 +26,7 @@ export type DocsVoice =
   | { state: 'off' }
   | { state: 'ask' | 'on'; lessons: number; /** The credits that all lessons take at most from now on. */ most: number; /** What was agreed in all, and what of it is used. */ agreed: number; used: number; /** What our account still has this month, if the key may know it. */ left?: number };
 
-const folder = (): string => join(process.env.ENGINE_DATA || join(process.cwd(), 'data'), 'voice');
+const folder = (): string => join(home(), 'voice');
 /** Credits that may be used in a day. While we build, whoever clicks is the one who pays. */
 const LIMIT = LOCAL ? Infinity : Number(process.env.VOICE_PER_DAY || 0);
 const place = globalThis as { docsNotes?: Recent<string>; docsCredits?: { at: number; left?: number } };
@@ -42,7 +42,7 @@ export async function scriptOf(store: Store, row: TalkRow): Promise<Script> {
   return { ...(doc ? { doc } : {}), style, lang, steps, name: hash(JSON.stringify([style, lang, steps])) };
 }
 const about = ({ style, lang, steps }: Script): number => cost({ style, lang, steps: steps.map((s) => ({ shown: s, read: s })) });
-const recorded = (s: Script): Promise<Timing[] | undefined> => readFile(join(folder(), `${s.name}.json`), 'utf8').then((t) => (JSON.parse(t) as { time: Timing[] }).time, () => undefined);
+const recorded = (s: Script): Promise<Timing[] | undefined> => readFile(join(folder(), `${s.name}.json`), 'utf8').then((t) => (JSON.parse(t) as { time: Timing[] }).time).catch(() => undefined);
 const silent = async (store: Store, credits = 1): Promise<boolean> => !process.env.ELEVENLABS_API_KEY || (LIMIT < Infinity && (await store.counted(PAID)) + credits > LIMIT);
 
 export async function voiceOf(store: Store, s: Script): Promise<Voice> {
@@ -116,7 +116,9 @@ export function speak(store: Store, s: Script, ai: () => Ai): Promise<unknown> {
       await mkdir(folder(), { recursive: true });
       await writeFile(join(folder(), `${s.name}.mp3`), got.mp3);
       // Written last: as long as it is not there, the recording is not finished.
-      await writeFile(join(folder(), `${s.name}.json`), JSON.stringify({ time: got.time, paid, read }));
+      const last = join(folder(), `${s.name}.json`);
+      await writeFile(`${last}.part`, JSON.stringify({ time: got.time, paid, read }));
+      await rename(`${last}.part`, last);
     } catch (e) {
       if (!(e instanceof AiError)) console.error('[engine] voice', s.name, e);
       notes.set(s.name, e instanceof AiError ? e.message : /quota|credit|payment/i.test(String(e)) ? 'The voice account has no credits left.' : 'The recording did not work.');
@@ -127,7 +129,22 @@ export function speak(store: Store, s: Script, ai: () => Ai): Promise<unknown> {
     }
   });
 }
-export const recording = (name: string): Promise<Buffer | undefined> => (/^[0-9a-f]{16}\.mp3$/.test(name) ? readFile(join(folder(), name)).catch(() => undefined) : Promise.resolve(undefined));
+/** A recording, or only the part of it that the browser wants. want: the first and the last byte, as the browser says it. */
+export async function recording(name: string, want?: [from: string, to: string]): Promise<{ data: Uint8Array<ArrayBuffer>; from: number; size: number } | undefined> {
+  const file = /^[0-9a-f]{16}\.mp3$/.test(name) ? await open(join(folder(), name)).catch(() => undefined) : undefined;
+  if (!file) return undefined;
+  try {
+    const { size } = await file.stat();
+    const [a, b] = want ?? ['0', ''];
+    const from = a ? Number(a) : Math.max(0, size - Number(b));
+    const to = a && b ? Math.min(Number(b), size - 1) : size - 1;
+    const data = new Uint8Array(Math.max(0, to - from + 1));
+    if (data.length) await file.read(data, 0, data.length, from);
+    return { data, from, size };
+  } finally {
+    await file.close();
+  }
+}
 
 /** Hinglish word for word in the letters that a voice needs: "Accha ek exam lete hain." becomes "अच्छा एक exam लेते हैं।" */
 async function devanagari(ai: Ai, steps: string[]): Promise<string[]> {
