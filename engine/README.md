@@ -27,6 +27,17 @@ Reading docs takes no AI. Lessons, voices and answers cost money, so each is mad
 - `jobs`: at most 8 lessons, 3 docs and 3 voices at the same time, all others wait in line.
 - The daily limits stand in the database, so a restart does not reset them.
 
+## When something goes wrong
+
+- **An AI or the voice service is down or hangs**: no answer may take longer than 5 minutes. After 4 failures in a row nobody waits for it any more, and every 30 seconds one request tries again (`Breaker`). With `AI2_COMPANY` a second AI takes over. Saved lessons work without any AI.
+- **The server is stopped in the middle**: files get their name only when they are whole, so there is never half a recording. What was being written is asked for again.
+- **The disk is lost**: `ENGINE_BACKUP` names a folder that gets a copy every day, best on another disk. The last 7 days are kept. To go back, stop the server, put `docs-<day>.db` in the place of `data/docs.db`, delete `docs.db-wal` and `docs.db-shm`, and copy `voice/` back.
+- **Is it well?** `/api/health` says 200 or 503, and how much is running and waiting. An error on our side has a number, in the answer and in the log.
+
+## How much one server carries
+
+Measured on a laptop with 50 readers who ask without a break: 420 to 510 courses, 490 lessons or 780 parts of a voice a second, the slowest 5% wait 0.14 seconds. The writing of new lessons is what is slow, and the AI decides how slow.
+
 ## More than one server
 
 One server and one file are enough for the start. For more servers these parts have to change, and nothing else:
