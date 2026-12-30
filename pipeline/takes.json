@@ -1,0 +1,53 @@
+{
+ "rust-problem-hi": [
+  {
+   "speed": 0.9,
+   "seed": 1
+  },
+  {
+   "speed": 0.94,
+   "seed": 2
+  },
+  {
+   "speed": 0.94,
+   "seed": 2
+  },
+  {
+   "speed": 0.94,
+   "seed": 2
+  },
+  {
+   "speed": 0.94,
+   "seed": 2
+  },
+  {
+   "speed": 0.9,
+   "seed": 1
+  },
+  {
+   "speed": 0.9,
+   "seed": 1
+  }
+ ],
+ "rust-story-hi": [
+  "whole",
+  "whole",
+  "whole",
+  {
+   "speed": 0.92,
+   "seed": 3
+  },
+  {
+   "speed": 0.92,
+   "seed": 3
+  },
+  {
+   "speed": 0.92,
+   "seed": 3
+  },
+  {
+   "speed": 0.9,
+   "seed": 1
+  }
+ ]
+}
