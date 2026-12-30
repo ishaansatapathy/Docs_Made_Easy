@@ -11,12 +11,25 @@ type Side = 't' | 'r' | 'b' | 'l';
 /** A place on the board, or the middle of a side of something that is already there, moved along that side by shift. */
 export type At = P | [id: string, side: Side, shift?: number];
 export type Icon = 'user' | 'doc' | 'db' | 'spark' | 'terminal' | 'chip' | 'server' | 'browser' | 'cloud' | 'lock' | 'clock' | 'gear' | 'folder' | 'queue' | 'phone' | 'package' | 'bug';
+/** The picture of a thing: one of our own, the lines of an icon on a field of 24 by 24, or the real logo of a technology from public/symbols. */
+export type Pic = { icon: Icon } | { lines: string[] } | { logo: string; /** How much wider than high it is. */ wide?: number };
+/** How wide a picture is. A logo may be wider than high, but not a long line. */
+export const picWide = (pic: Pic, high: number): number => high * ('wide' in pic && pic.wide ? Math.min(1.7, pic.wide) : 1);
+/** The picture in a box, left of the words. size: that of the letters. */
+export const inBox = (pic: Pic, size: number, rows: number): { w: number; h: number } => {
+  const h = Math.round(size * (rows > 1 ? 2.2 : 1.85));
+  return { w: Math.round(picWide(pic, h)), h };
+};
+/** The space between them. */
+export const NEXT = 14;
 
 type Shape =
-  | { box: Rect; text?: string; size?: number; fill?: Ink; round?: number; code?: boolean }
+  /** pic: stands left of the words. In a box of code: in its corner. */
+  | { box: Rect; text?: string; size?: number; fill?: Ink; round?: number; code?: boolean; pic?: Pic }
   | { text: string; at: P; size?: number; mid?: boolean; code?: boolean }
   | { arrow: [from: At, to: At]; via?: P[]; text?: string; dash?: boolean }
-  | { icon: Icon; at: P; size?: number; text?: string }
+  /** A picture with its name under it. letters: the size of the name. level: arrows end at the middle of the picture, not of the picture with its name. */
+  | (Pic & { at: P; size?: number; text?: string; letters?: number; level?: boolean })
   /** A free drawing: a path that starts at 0, 0. */
   | { draw: string; at: P; fill?: Ink }
   | { ring: string }

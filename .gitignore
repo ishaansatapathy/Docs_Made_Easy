@@ -22,4 +22,6 @@ next-env.d.ts
 # Pictures and voices stay on this computer: nobody else may use them.
 /public/art
 /public/people
+# Logos of other companies. "node pipeline/symbols.mjs" makes them.
+/public/symbols/*.svg
 /public/lesson
