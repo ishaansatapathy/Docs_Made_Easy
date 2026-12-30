@@ -362,6 +362,30 @@ a { color: inherit; }
   .keys__engine { width: 210px; justify-self: end; margin-right: 6vw; }
 }
 
+/* The end: everybody has understood */
+.end { position: relative; overflow: clip; padding-top: clamp(4rem, 12vh, 8rem); }
+.end__copy { display: grid; justify-items: center; gap: 1.2rem; text-align: center; }
+.end .display { font-size: clamp(3rem, 12vw, 5rem); }
+@media (min-width: 861px) { .end .display { font-size: min(6.9vw, 6.7rem); white-space: nowrap; } }
+.end .lede { max-width: 70ch; }
+.end .link { width: min(34rem, 100%); text-align: left; }
+.end__scene { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: clamp(0.4rem, 2vw, 2.4rem); height: clamp(200px, 23vw, 400px); margin-top: clamp(3.5rem, 9vh, 6rem); border-bottom: 3px solid var(--ink); }
+.end__scene > * { margin-bottom: -4px; flex: none; }
+.end__friend { height: 84%; }
+.end__guest { height: 86%; }
+.end__boy { height: 90%; }
+.end__engine { position: relative; height: 100%; }
+.end__engine .sprite { height: 100%; }
+.end__engine .end__paper { position: absolute; left: 27%; top: 0; height: 24%; margin-left: -10%; animation: drop 2.28s linear infinite; }
+@keyframes drop { 0% { translate: 40% -190%; opacity: 0; } 8% { opacity: 1; } 34% { translate: 0 0; scale: 0.5; opacity: 1; } 38%, 100% { translate: 0 20%; scale: 0.3; opacity: 0; } }
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.8rem 2rem; padding-block: 1.6rem 2rem; color: var(--mute); }
+.foot b { font: 800 1.2rem/1 var(--hand); color: var(--ink); }
+.foot a { display: inline-block; padding: 0.6rem 0; text-underline-offset: 0.25em; }
+@media (max-width: 760px) {
+  .end__scene { height: 36vw; gap: 0; justify-content: space-between; padding-inline: 0.4rem; }
+  .end__friend { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .confused { height: auto; }
   .confused__stage { position: relative; }
