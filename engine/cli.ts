@@ -1,6 +1,7 @@
-// The engine from the command line: npm run docs -- <link or file>, or npm run docs -- --stats
+// The engine from the command line: npm run docs -- <link or file>, or npm run docs -- --stats, or npm run docs -- --backup <folder>
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { copy } from './backup';
 import { begin } from './ingest';
 import { coverage } from './map';
 import { Refused } from './net';
@@ -12,6 +13,13 @@ if (!what) throw new Error('Give a link or a file.');
 const db = store();
 if (what === '--stats') {
   console.log(await stats(db));
+  process.exit();
+}
+if (what === '--backup') {
+  const folder = flags[0] ?? process.env.ENGINE_BACKUP;
+  if (!folder) throw new Error('Give a folder for the copy.');
+  const { file, voices } = await copy(db, folder);
+  console.log(`Saved to ${file}, with ${voices} new recordings.`);
   process.exit();
 }
 const start = Date.now();
