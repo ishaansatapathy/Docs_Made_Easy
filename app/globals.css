@@ -70,6 +70,15 @@ a { color: inherit; }
 .nav nav a:hover { background-size: 100% 3px; }
 @media (max-width: 760px) { .nav nav { display: none; } }
 
+/* Link box */
+.link { max-width: 34rem; }
+.link__row { position: relative; display: flex; align-items: center; padding: 0.7rem; }
+.link__row input { position: relative; flex: 1; min-width: 0; min-height: 48px; border: 0; background: none; padding: 0 0.9rem; font-size: 1.08rem; }
+.link__row input:focus-visible { outline: none; }
+.link__row:focus-within .rough path { stroke: var(--coral); }
+.link__row input::placeholder { color: #8b867e; }
+.link__note { min-height: 1.6em; margin-top: 0.4rem; padding-left: 0.4rem; font-size: 0.98rem; color: var(--mute); }
+
 /* The board: a player with chapters on the left and a canvas that draws itself */
 .class { --room: clamp(5rem, 14vh, 9rem); padding-block: var(--room); scroll-margin-top: calc(-0.9 * var(--room)); overflow: clip; }
 .class__head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1.2rem 2rem; }
