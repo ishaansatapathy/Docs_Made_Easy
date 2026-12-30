@@ -16,6 +16,9 @@ next-env.d.ts
 /art/old-lessons
 /art/refs
 
+# What the engine has read and written.
+/data
+
 # Pictures and voices stay on this computer: nobody else may use them.
 /public/art
 /public/people

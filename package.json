@@ -8,11 +8,14 @@
     "build": "next build",
     "start": "next start -p 5180",
     "typecheck": "tsc --noEmit",
+    "test": "node --import ./engine/node.mjs --no-warnings --test \"test/*.test.ts\"",
     "art": "node --env-file=.env pipeline/images.mjs",
     "frames": "node pipeline/frames.mjs",
-    "voice": "node --env-file=.env pipeline/voice.mjs"
+    "voice": "node --env-file=.env pipeline/voice.mjs",
+    "docs": "node --import ./engine/node.mjs --no-warnings engine/cli.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource-variable/hanken-grotesk": "^6.0.1",
     "@fontsource-variable/shantell-sans": "^6.0.1",
     "@fontsource/comic-mono": "^6.0.1",
