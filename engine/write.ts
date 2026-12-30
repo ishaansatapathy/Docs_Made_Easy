@@ -2,9 +2,10 @@
 import type { Lang, Lesson, Style, Timing } from '../lib/class/types';
 import { AiError, type Ai, type Turn } from './ai';
 import { badness, check, terms, unseen, type Problem, type Proof } from './check';
-import { compose } from './layout';
+import { compose, LOOK, type Drawn } from './layout';
 import { length, lexicon, linesOf, rules, task, type Piece, type Place } from './prompt';
-import type { LessonRow, Store, TalkRow } from './store';
+import { ownName, type LessonRow, type Store, type TalkRow } from './store';
+import { symbols } from './symbols';
 import { bare, FIX, Fix, mend, resay, SHAPE, Talk, type Op, type TalkStep, wordsOf } from './talk';
 import { draft } from './timing';
 import { plain, weight } from './types';
@@ -21,6 +22,8 @@ export interface Written {
   left: Problem[];
   tries: number;
   tokens: { read: number; wrote: number };
+  /** With which way to draw the board was made. */
+  look?: number;
 }
 export interface Progress { /** The names of the steps that are written so far. */ steps: string[]; doing: 'waiting' | 'writing' | 'correcting' }
 /** How often a lesson may be corrected. After that the best try counts. On the own computer every round takes minutes. */
@@ -63,6 +66,32 @@ function json(text: string): unknown {
 const own = (t: Talk): string => JSON.stringify({ title: t.title, steps: t.steps.map((s, i) => ({ nr: i + 1, name: s.name, story: !!s.story, fresh: !!s.fresh, uses: s.uses, say: s.say, draw: s.raw })), skipped: t.skipped });
 const list = (p: Problem[]): string => p.map((x, i) => `${i + 1}. ${x.step ? `Step ${x.step}: ` : ''}${x.what}`).join('\n');
 
+/** What this lesson teaches from, as one text. */
+const textOf = (pieces: Piece[]): string => pieces.map((p) => `${p.path.join(' ')} ${plain(p.block)}`).join('\n');
+/** Puts a written lesson on the board: every thing gets its place and its symbol, every piece of code its lines. */
+function draw(talk: Talk, pieces: Piece[], docs: string, style: Style): Drawn {
+  const code = new Map(pieces.map((p) => [p.id, p]));
+  const { of, lang } = symbols({ page: pieces[0]?.page ?? '', docs, text: textOf(pieces) });
+  return compose(talk, style, {
+    pic: of, lang,
+    code: (block, lines) => {
+      const p = code.get(block);
+      if (p?.block.kind !== 'code') return undefined;
+      const all = linesOf(p.block);
+      const [a = 1, b = a] = (lines?.match(/\d+/g) ?? ['1', String(all.length)]).map(Number);
+      const from = Math.min(Math.max(1, a), all.length);
+      const rows = all.slice(from - 1, Math.min(Math.max(b, from), from + 15)).map((r) => r.replace(/\t/g, '  ').slice(0, 86));
+      while (rows.length > 1 && !rows.at(-1)!.trim()) rows.pop();
+      return { rows, first: from, ...(p.block.lang ? { lang: p.block.lang } : {}) };
+    },
+  });
+}
+
+const ON = 'On the board: ';
+const troublesOf = (d: Drawn): Problem[] => d.troubles.map((t) => ({ what: `${ON}${t}` }));
+/** What a drawing changes in a saved lesson. */
+const laid = ({ lesson }: Drawn, lang: Lang): Pick<Written, 'lesson' | 'time' | 'look'> => ({ lesson, time: draft(lesson, lang), look: LOOK });
+
 export async function writeLesson(o: { ai: Ai; pieces: Piece[]; place: Place; style: Style; lang: Lang; onProgress?: (p: Progress) => void; signal?: AbortSignal }): Promise<Written> {
   const { ai, pieces, place, style, lang } = o;
   const [system, words] = [await rules(style, lang), await lexicon()];
@@ -73,7 +102,7 @@ export async function writeLesson(o: { ai: Ai; pieces: Piece[]; place: Place; st
   let tries = 0;
   const signal = o.signal ? { signal: o.signal } : {};
   const example = drawnIn(system);
-  const source = pieces.map((p) => `${p.path.join(' ')} ${plain(p.block)}`).join('\n');
+  const source = textOf(pieces);
   const isCode = (id: string): boolean => pieces.some((p) => p.id === id && p.block.kind === 'code');
   const most = rounds(ai);
   for (let round = 0; round <= most; round++) {
@@ -116,24 +145,12 @@ export async function writeLesson(o: { ai: Ai; pieces: Piece[]; place: Place; st
   // Nobody can follow code that is only talked about. If the writer has forgotten it to the end, it stands on the board when its step begins.
   const forgotten = place.kind === 'doubt' ? [] : unseen(best.talk, pieces, proof.taught);
   const talk = { ...best.talk, steps: best.talk.steps.map((s, i) => ({ ...s, draw: [...forgotten.flatMap((p) => (proof.taught[p.id]![0] === i ? [{ do: 'code' as const, at: 0, id: p.id, block: p.id }] : [])), ...s.draw] })) };
-  const code = new Map(pieces.map((p) => [p.id, p]));
-  const drawn = compose(talk, style, {
-    code: (block, lines) => {
-      const p = code.get(block);
-      if (p?.block.kind !== 'code') return undefined;
-      const all = linesOf(p.block);
-      const [a = 1, b = a] = (lines?.match(/\d+/g) ?? ['1', String(all.length)]).map(Number);
-      const from = Math.min(Math.max(1, a), all.length);
-      const rows = all.slice(from - 1, Math.min(Math.max(b, from), from + 15)).map((r) => r.replace(/\t/g, '  ').slice(0, 86));
-      while (rows.length > 1 && !rows.at(-1)!.trim()) rows.pop();
-      return { rows, first: from };
-    },
-  });
+  const drawn = draw(talk, pieces, place.docs, style);
   const why = new Map(proof.skipped.map((s) => [s.block, s.why]));
   return {
-    title: talk.title, lesson: drawn.lesson, time: draft(drawn.lesson, lang), talk,
+    title: talk.title, ...laid(drawn, lang), talk,
     pieces: pieces.filter((p) => p.block.kind !== 'image').map((p) => ({ id: p.id, steps: proof.taught[p.id] ?? [], ...(why.has(p.id) ? { why: why.get(p.id)! } : proof.taught[p.id] ? {} : { why: weight(p.block) < 4 ? 'Nothing to learn in it.' : 'Not taught. Read it in the docs.' }) })),
-    left: [...proof.problems, ...drawn.troubles.map((t) => ({ what: `On the board: ${t}` }))], tries, tokens,
+    left: [...proof.problems, ...troublesOf(drawn)], tries, tokens,
   };
 }
 const flat = (t: string): string => wordsOf(t).map(bare).join(' ');
@@ -189,23 +206,60 @@ function merge(talk: Talk, fix: { steps: (TalkStep & { nr: number })[]; skipped:
   return { ...talk, steps: [...steps].sort((a, b) => a[0] - b[0]).map((x) => x[1]), skipped: fix.skipped.length ? fix.skipped : talk.skipped };
 }
 
-/** Writes a lesson and saves it. A lesson that is there already is not written twice. */
-export async function teach(store: Store, id: string, style: Style, lang: Lang, ai: Ai, onProgress?: (p: Progress) => void): Promise<TalkRow | undefined> {
+/** Models that everybody can use, and nobody can have trained or set up alone. Only their lessons go to all readers. Else a stranger could decide what others learn. */
+const KNOWN = /^(gpt-\d|o\d|gemini-\d|claude-)/;
+/** Ollama runs only on our own computer, so there it is us. */
+export const trusted = (ai: Ai): boolean => ai.company === 'ollama' || (ai.company !== 'openrouter' && KNOWN.test(ai.model));
+/** Good enough for everybody: the editor found nothing that is wrong, and hardly anything that is weak. */
+export const good = ({ left }: Written): boolean => {
+  const about = left.filter((p) => !p.what.startsWith(ON));
+  return about.length < 4 && !about.some((p) => p.hard);
+};
+
+/** What this reader gets: the lesson that everybody gets, or else the one that was only good enough for them. If there is none, why it did not work. */
+async function saved(store: Store, lesson: LessonRow, style: Style, lang: Lang, reader?: string): Promise<TalkRow | undefined> {
+  const all = await store.talk(lesson.id, lang, style);
+  if ((all?.state === 'ready' && all.hash === lesson.hash) || !reader) return all;
+  return (await store.talk(ownName(lesson.id, reader), lang, style)) ?? all;
+}
+/** The saved lesson. One that was drawn in an older way gets today's board first. Its words stay, and with them its voice. */
+export async function written(store: Store, lesson: LessonRow, style: Style, lang: Lang, reader?: string): Promise<TalkRow | undefined> {
+  const row = await saved(store, lesson, style, lang, reader);
+  const old = row?.talk as Written | undefined;
+  if (row?.state !== 'ready' || !old || old.look === LOOK || row.hash !== lesson.hash) return row;
+  const [pieces, doc] = await Promise.all([piecesOf(store, lesson), store.doc(lesson.doc)]);
+  const board = draw(old.talk, pieces, doc?.title ?? '', style);
+  const talk: Written = { ...old, ...laid(board, lang), left: [...old.left.filter((p) => !p.what.startsWith(ON)), ...troublesOf(board)] };
+  const now = { ...row, talk };
+  await store.saveTalk(now);
+  return now;
+}
+
+/** Writes a lesson and saves it: for everybody if it is good, else only for this reader. Without a reader it is ours. A lesson that is there already is not written twice. */
+export async function teach(store: Store, id: string, style: Style, lang: Lang, ai: Ai, onProgress?: (p: Progress) => void, reader?: string): Promise<TalkRow | undefined> {
   const lesson = await store.lesson(id);
   if (!lesson) return undefined;
-  const old = await store.talk(id, lang, style);
+  const old = await saved(store, lesson, style, lang, reader);
   if (old?.state === 'ready' && old.hash === lesson.hash) return old;
+  const mine = reader ? ownName(id, reader) : id;
   const row = { lesson: id, lang, style, hash: lesson.hash, model: ai.model, made: Date.now() };
   try {
     const [pieces, place] = await Promise.all([piecesOf(store, lesson), placeOf(store, lesson)]);
     const talk = await writeLesson({ ai, pieces, place, style, lang, ...(onProgress ? { onProgress } : {}) });
-    const done: TalkRow = { ...row, state: 'ready', made: Date.now(), talk };
+    const done: TalkRow = { ...row, lesson: trusted(ai) && good(talk) ? id : mine, state: 'ready', made: Date.now(), talk };
     await store.saveTalk(done);
+    await spent(store, 'lesson', talk);
     return done;
   } catch (e) {
-    const failed: TalkRow = { ...row, state: 'failed', note: e instanceof AiError ? e.message : 'Something went wrong while writing. Try again.' };
+    // That one key has no credits left is nobody else's business.
+    const failed: TalkRow = { ...row, lesson: mine, state: 'failed', note: e instanceof AiError ? e.message : 'Something went wrong while writing. Try again.' };
     await store.saveTalk(failed);
     if (!(e instanceof AiError)) console.error('[engine] lesson', id, e);
     return failed;
   }
+}
+/** Notes that something new was written, and what it took. So one can see how much is saved by what is there already. */
+export async function spent(store: Store, what: 'lesson' | 'answer', { tokens }: Written): Promise<void> {
+  await store.count(`${what} written`);
+  await store.count(`${what} tokens`, tokens.read + tokens.wrote);
 }

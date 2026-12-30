@@ -2,14 +2,52 @@
 import type { Lang, Style } from '../lib/class/types';
 import { AiError, type Ai } from './ai';
 import type { Piece } from './prompt';
-import type { LessonRow, SectionRow, Store, TalkRow } from './store';
-import { weight } from './types';
-import { piecesOf, writeLesson, type Progress, type Written } from './write';
+import { hash, type LessonRow, type SectionRow, type Store, type TalkRow } from './store';
+import { terms } from './check';
+import { plain, weight } from './types';
+import { good, piecesOf, spent, writeLesson, type Progress, type Written } from './write';
 
 /** The writer gets at most so many words of the docs. */
 const MOST = 1100;
-export interface Answered extends Written { question: string; /** Where in the docs it stands. */ sources: { title: string; url: string }[] }
+export interface Answered extends Written { /** The docs it is about. */ doc: string; question: string; /** Where in the docs it stands. */ sources: { title: string; url: string }[] }
 export interface Doubt { id: string; question: string; lesson: LessonRow; style: Style; lang: Lang }
+
+/** Words at the beginning of a question that ask for nothing. */
+const POLITE = /^((hi|hey|hello|ok|okay|so|and|but|please|pls|plz|sir|bhai|bro|can you|could you|tell me|explain me|explain)[\s,]+)+/i;
+const SMALL = /^(a|an|the|please|pls|plz|sir|bhai|bro)$/;
+const PAIRS = ['""', "''", '``', '()'];
+/** One word without the marks around it. Everything that can be code stays: &str is not str, println! is not println, and ? alone is an operator. */
+function word(w: string): string {
+  if (!/[\p{L}\p{N}]/u.test(w)) return w;
+  const s = w.replace(/[?.,;:\u0964]+$/, '');
+  const inner = PAIRS.some((p) => s.startsWith(p[0]!) && s.endsWith(p[1]!)) ? s.slice(1, -1) : s;
+  return /^[\p{L}'-]+$/u.test(inner) ? inner.toLowerCase() : inner;
+}
+/** "Please, what is the borrow checker?" and "What is a borrow checker" are the same question. */
+export function same(question: string): string {
+  const all = question.normalize('NFKC').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\bwhat's\b/gi, 'what is').replace(/[\s?]+$/, '').trim();
+  const words = (t: string): string => t.split(/\s+/).map(word).filter((w) => w && !SMALL.test(w)).join(' ');
+  return words(all.replace(POLITE, '')) || words(all) || question.trim();
+}
+/** Points at something that only the lesson on the screen can explain. */
+const HERE = /\b(this|that|these|those|it|its|they|them|he|she|here|there|above|below|same|again|line|step|example|ye|yeh|yah|wo|woh|is|us|isko|isme|ismein|iska|iski|isse|usko|usme|uska|usse|yahan|yaha|wahan|upar|neeche|phir)\b/g;
+const ENGLISH_IS = /\b(what|who|why|how|where|when|which) is\b/g;
+/**
+ * The name of an answer. Two readers who ask the same about the same text get the same name, and with it the answer that is there already.
+ * It holds the text of the docs that the answer is made from: if that changes, the old answer is not found any more.
+ */
+export async function answerId(store: Store, d: Omit<Doubt, 'id'>): Promise<string> {
+  const asked = same(d.question);
+  const found = await store.search(d.lesson.doc, asked, 5);
+  const alone = found.length > 0 && terms(asked).length > 0 && !asked.replace(ENGLISH_IS, '').match(HERE);
+  const text = found.map((s) => `${s.id}\n${s.blocks.map(plain).join('\n')}`).join('\n\n');
+  return `doubt-${hash(JSON.stringify([d.lesson.doc, d.style, d.lang, asked, hash(text), ...(alone ? [] : [d.lesson.id, d.lesson.hash])]))}`;
+}
+/** The answer that is there already, if it is good enough for everybody. */
+export async function answered(store: Store, id: string, { style, lang }: Pick<Doubt, 'style' | 'lang'>): Promise<boolean> {
+  const row = await store.talk(id, lang, style);
+  return row?.state === 'ready' && good(row.talk as Written);
+}
 
 export async function answer(store: Store, d: Doubt, ai: Ai, onProgress?: (p: Progress) => void): Promise<TalkRow> {
   const row = { lesson: d.id, lang: d.lang, style: d.style, hash: '', model: ai.model, made: Date.now() };
@@ -21,8 +59,9 @@ export async function answer(store: Store, d: Doubt, ai: Ai, onProgress?: (p: Pr
     const used = new Set(talk.pieces.filter((p) => p.steps.length).map((p) => p.id));
     const sources = new Map<string, string>();
     for (const p of pieces) if (used.has(p.id)) sources.set(`${p.page}${p.anchor ? `#${p.anchor}` : ''}`, p.path.slice(-2).join(', '));
-    const answered: Answered = { ...talk, question: d.question, sources: [...sources].map(([url, title]) => ({ title, url })).slice(0, 4) };
+    const answered: Answered = { ...talk, doc: d.lesson.doc, question: d.question, sources: [...sources].map(([url, title]) => ({ title, url })).slice(0, 4) };
     done = { ...row, state: 'ready', talk: answered };
+    await spent(store, 'answer', talk);
   } catch (e) {
     if (!(e instanceof AiError)) console.error('[engine] doubt', e);
     done = { ...row, state: 'failed', note: e instanceof AiError ? e.message : 'Something went wrong while answering. Try again.' };

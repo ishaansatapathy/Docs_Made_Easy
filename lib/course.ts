@@ -1,8 +1,8 @@
 // How the pages talk to the engine, and the AI key of the person. The key stays in this browser and travels only with a request.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Block } from '@/engine/types';
 import type { Answered } from '@/engine/doubt';
-import type { Voice } from '@/engine/voice';
+import type { DocsVoice, Voice } from '@/engine/voice';
 import type { Written } from '@/engine/write';
 
 export interface CourseLesson { id: string; title: string; words: number; kind: 'idea' | 'list' | 'aside'; /** In which ways it is written already, like "story-en". */ ready: string[] }
@@ -15,7 +15,7 @@ export interface Course {
 export interface DocsText { id: string; title: string; url: string; words: number; pieces: { id: string; block: Block; path: string[] }[] }
 export type TalkState<T = Written> = { state: 'none' } | { state: 'writing'; steps: string[]; doing: 'waiting' | 'writing' | 'correcting' } | { state: 'ready'; talk: T } | { state: 'failed'; note?: string };
 export type DoubtState = TalkState<Answered>;
-export type { Voice };
+export type { DocsVoice, Voice };
 
 export interface MyAi { company: string; name: string; key: string; model: string }
 const PLACE = 'my-ai';
@@ -31,6 +31,14 @@ export function saveMyAi(ai: MyAi | undefined, keep: boolean): void {
   sessionStorage.removeItem(PLACE);
   localStorage.removeItem(PLACE);
   if (ai) (keep ? localStorage : sessionStorage).setItem(PLACE, JSON.stringify(ai));
+}
+
+let made = '';
+/** A number for this browser. As long as there is no login, it brings back the lessons that were only written for this reader. */
+function reader(): string {
+  made ||= note('reader', '') || Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => n.toString(16).padStart(2, '0')).join('');
+  if (note('reader', '') !== made) saveNote('reader', made);
+  return made;
 }
 
 /** What went wrong, in the words of the engine. kind "key": another AI has to be chosen. */
@@ -50,7 +58,7 @@ export async function call<T>(path: string, { json, file, ai, key }: { json?: ob
   try {
     res = await fetch(path, {
       method: body !== undefined || ai ? 'POST' : 'GET', cache: 'no-store', ...(body !== undefined ? { body } : {}),
-      headers: { ...(json ? { 'content-type': 'application/json' } : {}), ...(key ? { 'x-ai-key': key } : {}), ...(mine ? { 'x-ai-company': mine.company, 'x-ai-key': mine.key, 'x-ai-model': mine.model } : {}) },
+      headers: { 'x-reader': reader(), ...(json ? { 'content-type': 'application/json' } : {}), ...(key ? { 'x-ai-key': key } : {}), ...(mine ? { 'x-ai-company': mine.company, 'x-ai-key': mine.key, 'x-ai-model': mine.model } : {}) },
     });
   } catch {
     throw new Trouble('There is no connection right now.');
@@ -86,9 +94,13 @@ export function useLive<T>(path: string | undefined, busy: (now: T) => boolean):
     // busy says the same for the same answer, always.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, round]);
+  const again = useCallback((now?: T): void => {
+    if (now) setGot({ ...(path ? { path } : {}), now });
+    setRound((n) => n + 1);
+  }, [path]);
   // What belongs to another address is old.
   const mine = got.path === path ? got : {};
-  return { ...(mine.now ? { now: mine.now } : {}), ...(mine.trouble ? { trouble: mine.trouble } : {}), again: (now) => { if (now) setGot({ ...(path ? { path } : {}), now }); setRound((n) => n + 1); } };
+  return { ...(mine.now ? { now: mine.now } : {}), ...(mine.trouble ? { trouble: mine.trouble } : {}), again };
 }
 
 /** A small note in this browser, like the lessons that were seen. */
