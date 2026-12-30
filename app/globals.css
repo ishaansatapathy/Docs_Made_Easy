@@ -312,6 +312,34 @@ a { color: inherit; }
   .shelf__boy { position: relative; flex: none; }
 }
 
+/* Stairs: one for every section */
+.stairs { position: relative; height: calc(100svh + var(--n) * 105px); --tall: clamp(230px, 47svh, 400px); --run: calc(var(--tall) * 0.36); --rise: calc(var(--tall) * 0.1); }
+.stairs__stage { position: sticky; top: 0; height: 100svh; overflow: clip; border-bottom: 3px solid var(--ink); }
+.stairs__copy { position: absolute; z-index: 3; top: clamp(5.4rem, 14svh, 8rem); left: max(var(--pad), calc((100vw - var(--wide)) / 2)); width: min(40rem, calc(100vw - 2 * var(--pad))); display: grid; gap: 0.8rem; }
+.stairs .display { font-size: clamp(2.7rem, min(5.2vw, 11.5svh), 5.6rem); }
+.stairs .lede { max-width: 44ch; font-size: clamp(1rem, 1.2vw, 1.15rem); }
+.stairs__count { font: 800 clamp(1.7rem, 2.6vw, 2.5rem)/1 var(--hand); font-variant-numeric: tabular-nums; margin-top: 0.4rem; }
+.stairs__count small { font-size: 0.55em; }
+.stairs__bar { width: min(300px, 70%); height: 8px; border-radius: 8px; background: linear-gradient(var(--mint), var(--mint)) 0 / calc(var(--done, 0) * 100%) 100% no-repeat var(--line); }
+.stairs__world { position: absolute; left: 0; bottom: 21svh; width: 0; height: 0; will-change: transform; }
+.stairs__ground { position: absolute; top: 0; right: calc(var(--run) * -0.5); width: 130vw; height: 60vh; border-top: 3px solid var(--ink); }
+.stair { position: absolute; left: calc((var(--i) - 0.5) * var(--run)); top: calc(var(--i) * var(--rise) * -1); width: var(--run); height: calc(24svh + var(--tall) * 1.4); padding: 0.75rem 0.5rem; }
+.stair--top { width: calc(var(--run) * var(--wide)); }
+.stair > span { position: relative; display: block; font-size: clamp(0.8rem, 0.95vw, 0.95rem); font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.stair__plain, .stair__done { position: absolute; inset: 0; }
+.stair__done { opacity: 0; transition: opacity 0.25s; }
+.stair.done .stair__done { opacity: 1; }
+.stair__tick { position: relative; display: block; width: 30px; height: 26px; margin-top: 0.5rem; scale: 0; rotate: -30deg; transition: scale 0.4s cubic-bezier(0.3, 2.2, 0.5, 1), rotate 0.4s; }
+.stair.done .stair__tick { scale: 1; rotate: 0deg; }
+.stairs__boy { position: absolute; left: 0; bottom: -3px; height: var(--tall); z-index: 2; will-change: transform; }
+.stairs__joy { position: absolute; left: 0; bottom: -3px; height: var(--tall); z-index: 2; visibility: hidden; will-change: transform; }
+.stairs__flag { position: absolute; bottom: calc(100% - 4px); left: calc(var(--run) * 2.5); width: calc(var(--tall) * 0.86); height: calc(var(--tall) * 1.16); }
+.stairs__flag b { position: absolute; left: 45%; top: 20.5%; translate: -50% -50%; rotate: 2deg; font: 800 calc(var(--tall) * 0.095)/1 var(--hand); letter-spacing: -0.02em; white-space: nowrap; }
+@media (max-width: 860px) {
+  .stairs { --tall: clamp(190px, 31svh, 300px); }
+  .stairs__flag { left: calc(var(--run) * 1.6); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .confused { height: auto; }
   .confused__stage { position: relative; }
