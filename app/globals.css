@@ -112,6 +112,28 @@ a { color: inherit; }
   .confused__copy { inset: 5.4rem var(--pad) auto; width: auto; }
 }
 
+/* How it works: docs go into the engine, lessons come out */
+.how { padding-block: clamp(6rem, 16vh, 10rem) clamp(4rem, 10vh, 7rem); overflow: clip; }
+.how__head { display: grid; gap: 1.1rem; }
+@media (min-width: 861px) { .how .display { font-size: min(6.7vw, 6.5rem); white-space: nowrap; } }
+.how__scene { position: relative; display: grid; grid-template-columns: 1.05fr 0.95fr 1.25fr; align-items: start; gap: clamp(1.5rem, 4vw, 4rem); margin-top: clamp(5rem, 13vh, 8rem); }
+.how__part { display: grid; gap: 1.4rem; }
+.how__stage { position: relative; display: flex; align-items: flex-end; justify-content: center; height: clamp(250px, 24vw, 340px); border-bottom: 3px solid var(--ink); }
+.how__stage .sprite { height: 100%; }
+.how__laptop { margin-bottom: -4px; }
+.how__engine { margin-bottom: -5px; }
+.how__part h3 { font: 800 clamp(1.7rem, 2.3vw, 2.3rem)/1.05 var(--hand); letter-spacing: -0.02em; }
+.how__part p { color: var(--mute); max-width: 34ch; margin-top: 0.5rem; }
+.how__url { position: absolute; left: 0; top: 0; z-index: 3; padding: 0.35rem 0.8rem; background: #fff; border: 2.5px solid var(--ink); border-radius: 10px 14px 9px 13px; font: 700 1.05rem/1.2 var(--hand); white-space: nowrap; will-change: transform; }
+.how__pile { flex-direction: column-reverse; align-items: stretch; justify-content: flex-start; }
+.how__slab { position: relative; display: flex; align-items: center; gap: 0.9rem; height: 18.6%; margin-top: 1.4%; padding-inline: 1.3rem; font: 800 clamp(1.15rem, 1.7vw, 1.6rem)/1 var(--hand); color: var(--chalk); rotate: var(--turn); }
+.how__slab b { opacity: 0.55; }
+.how__slab > :not(.rough) { position: relative; }
+@media (max-width: 860px) {
+  .how__scene { grid-template-columns: 1fr; gap: 3.5rem; }
+  .how__stage { height: 250px; }
+}
+
 /* The board: a player with chapters on the left and a canvas that draws itself */
 .class { --room: clamp(5rem, 14vh, 9rem); padding-block: var(--room); scroll-margin-top: calc(-0.9 * var(--room)); overflow: clip; }
 .class__head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1.2rem 2rem; }
