@@ -19,6 +19,9 @@ export class Recent<V> {
     this.all.set(key, v);
     return v;
   }
+  drop(key: string): void {
+    this.all.delete(key);
+  }
   set(key: string, v: V): void {
     this.all.delete(key);
     this.all.set(key, v);
@@ -33,6 +36,8 @@ const RATES = {
   /** Writes a lesson or an answer. Whoever learns fast needs one a minute, and one ahead. */
   write: [20, 90],
   voice: [20, 90],
+  /** With our key. One visitor must not use up what everybody shares on one day. */
+  ours: [15, 2],
   /** Tries an AI key. Stolen keys are tried in long lists. */
   key: [10, 30],
 } as const satisfies Record<string, readonly [once: number, hour: number]>;
@@ -58,6 +63,31 @@ export function take(who: string, work: Work, now = Date.now()): void {
   const left = Math.min(once, was.left + ((now - was.at) / 3600_000) * hour);
   if (left < 1) throw new TooMuch(Math.ceil(((1 - left) / hour) * 3600));
   buckets.set(key, { left: left - 1, at: now });
+}
+
+/** Stops asking a service that is down. After some failures in a row everybody gets the answer "busy" at once, instead of waiting for the next failure. After the pause one request finds out whether it works again. */
+export class Breaker {
+  private all = new Recent<{ fails: number; until: number }>(5000);
+  private readonly most: number;
+  private readonly pause: number;
+  constructor(most = 4, pause = 30_000) {
+    this.most = most;
+    this.pause = pause;
+  }
+  open(name: string, now = Date.now()): boolean {
+    const b = this.all.get(name);
+    if (!b || b.fails < this.most) return false;
+    if (now < b.until) return true;
+    // This one tries. All others wait for what it finds out.
+    b.until = now + this.pause;
+    return false;
+  }
+  worked(name: string): void {
+    this.all.set(name, { fails: 0, until: 0 });
+  }
+  failed(name: string, now = Date.now()): void {
+    this.all.set(name, { fails: (this.all.get(name)?.fails ?? 0) + 1, until: now + this.pause });
+  }
 }
 
 /** Who asks: the address that our own proxy has seen. It is the last one in the list, everything before it can be invented. */

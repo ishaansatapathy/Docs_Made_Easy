@@ -1,5 +1,7 @@
 // One way to ask any AI. The engine only says: here is the task, give me JSON of this shape. Which company answers is up to the person.
 import Anthropic from '@anthropic-ai/sdk';
+import { createHash } from 'node:crypto';
+import { Breaker } from './limits';
 
 export interface Turn { who: 'person' | 'ai'; text: string }
 export interface Ask {
@@ -45,8 +47,37 @@ export function ai(company: Company, key: string, model?: string): Ai {
   if (!m) throw new AiError('Choose a model first.', 'key');
   if (!key && company !== 'ollama') throw new AiError(`${named(company)} needs a key.`, 'key');
   const ask = company === 'anthropic' ? anthropic : company === 'ollama' ? ollama : chat;
-  return { company, model: m, ask: (q) => ask(company, key, m, q) };
+  const name = `${company} ${createHash('sha256').update(key).digest('hex').slice(0, 16)}`;
+  return { company, model: m, ask: async (q) => {
+    if (company !== 'ollama' && breaker.open(name)) throw new AiError(`${named(company)} is busy. Try again in a minute.`, 'busy');
+    try {
+      const answer = await ask(company, key, m, q);
+      breaker.worked(name);
+      return answer;
+    } catch (e) {
+      if (e instanceof AiError && e.kind === 'busy') breaker.failed(name);
+      throw e;
+    }
+  } };
 }
+const breaker = new Breaker();
+/** No answer may take longer. Without a limit a few that hang would keep all others waiting forever. The computer at home is slow, so it gets more. */
+export const LONGEST: Record<'net' | 'home', number> = { net: 5 * 60_000, home: 20 * 60_000 };
+/** Does it, but not longer than this. */
+async function limited<T>(company: Company, q: Ask, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const late = AbortSignal.timeout(company === 'ollama' ? LONGEST.home : LONGEST.net);
+  try {
+    return await work(q.signal ? AbortSignal.any([q.signal, late]) : late);
+  } catch (e) {
+    if (late.aborted && !q.signal?.aborted) throw new AiError(`${named(company)} took too long. Try again.`, 'busy');
+    throw e;
+  }
+}
+/** Asks the second AI if the first one is busy or has no credits left. */
+export const either = (first: Ai, second: Ai): Ai => ({ ...first, ask: (q) => first.ask(q).catch((e: unknown) => {
+  if (e instanceof AiError && (e.kind === 'busy' || e.kind === 'key')) return second.ask(q);
+  throw e;
+}) });
 /** Our own key, if there is one in the settings of the server. While we build, the AI on this computer takes its place. */
 export function ours(): Ai | undefined {
   // An empty line in .env means: not set.
@@ -54,7 +85,10 @@ export function ours(): Ai | undefined {
   const AI_COMPANY = process.env.AI_COMPANY || (process.env.NODE_ENV === 'development' ? 'ollama' : '');
   // The key that already draws our pictures is only used for lessons if AI_COMPANY says so.
   const key = process.env.AI_KEY || (AI_COMPANY === 'google' && GEMINI_API_KEY) || '';
-  return isCompany(AI_COMPANY) && (key || AI_COMPANY === 'ollama') ? ai(AI_COMPANY, key, AI_MODEL || undefined) : undefined;
+  if (!isCompany(AI_COMPANY) || !(key || AI_COMPANY === 'ollama')) return undefined;
+  const first = ai(AI_COMPANY, key, AI_MODEL || undefined);
+  const { AI2_COMPANY, AI2_KEY, AI2_MODEL } = process.env;
+  return isCompany(AI2_COMPANY) && AI2_KEY ? either(first, ai(AI2_COMPANY, AI2_KEY, AI2_MODEL || undefined)) : first;
 }
 
 /** What a status means for the person. */
@@ -79,7 +113,8 @@ async function send(company: Company, url: string, key: string, body: object, si
     const said = res ? await res.text().catch(() => '') : '';
     const later = !res || ((res.status === 429 || res.status >= 500) && !/insufficient_quota/.test(said));
     if (!later || n >= 2) throw res ? Object.assign(failed(company, res.status, message(said)), { said, status: res.status }) : new AiError(company === 'ollama' ? 'Ollama is not running on this computer.' : `${named(company)} cannot be reached.`, 'busy');
-    await wait(Math.min(20, Number(res?.headers.get('retry-after')) || 1.5 * 3 ** n) * 1000);
+    // Not all at the same moment, or they would push it over again.
+    await wait(Math.min(20, Number(res?.headers.get('retry-after')) || 1.5 * 3 ** n) * 1000 * (0.75 + Math.random() / 2));
   }
 }
 /** The words of the error, wherever the company puts them. */
@@ -103,7 +138,8 @@ async function* lines(res: Response): AsyncGenerator<string> {
 }
 
 /** The chat format that OpenAI began and most others understand too. */
-async function chat(company: Company, key: string, model: string, q: Ask): Promise<Answer> {
+const chat = (company: Company, key: string, model: string, q: Ask): Promise<Answer> => limited(company, q, (signal) => talk(company, key, model, q, signal));
+async function talk(company: Company, key: string, model: string, q: Ask, signal: AbortSignal): Promise<Answer> {
   const body: Record<string, unknown> = {
     model, stream: true, stream_options: { include_usage: true },
     messages: [{ role: 'system', content: q.system }, ...q.turns.map((t) => ({ role: t.who === 'ai' ? 'assistant' : 'user', content: t.text }))],
@@ -113,7 +149,7 @@ async function chat(company: Company, key: string, model: string, q: Ask): Promi
   let res: Response | undefined;
   while (!res) {
     try {
-      res = await send(company, `${COMPANIES[company].url}/chat/completions`, key, body, q.signal);
+      res = await send(company, `${COMPANIES[company].url}/chat/completions`, key, body, signal);
     } catch (e) {
       // Not every service knows every field. It names the one it does not know, so that one is left out.
       const { said = '', status } = e as { said?: string; status?: number };
@@ -145,18 +181,18 @@ async function chat(company: Company, key: string, model: string, q: Ask): Promi
 /** There is one graphics card, so one lesson after the other. */
 let turn: Promise<unknown> = Promise.resolve();
 function ollama(company: Company, _key: string, model: string, q: Ask): Promise<Answer> {
-  const mine = turn.then(() => local(company, model, q));
+  const mine = turn.then(() => limited(company, q, (signal) => local(company, model, q, signal)));
   turn = mine.catch(() => undefined);
   return mine;
 }
 /** A model on the own computer. Its own address, because only there one can say how much it may read. */
-async function local(company: Company, model: string, q: Ask): Promise<Answer> {
+async function local(company: Company, model: string, q: Ask, signal: AbortSignal): Promise<Answer> {
   const { properties } = q.shape as { properties?: { steps?: object } };
   const format = q.steps && properties?.steps ? { ...q.shape, properties: { ...properties, steps: { ...properties.steps, maxItems: q.steps } } } : q.shape;
   const res = await send(company, `${COMPANIES.ollama.url}/api/chat`, '', {
     model, stream: true, think: false, format, keep_alive: '1m', options: { num_ctx: 12288, num_predict: q.most ?? 6000, temperature: 0.4 },
     messages: [{ role: 'system', content: q.system }, ...q.turns.map((t) => ({ role: t.who === 'ai' ? 'assistant' : 'user', content: t.text }))],
-  }, q.signal);
+  }, signal);
   const out: Answer = { text: '', model, read: 0, wrote: 0 };
   for await (const line of lines(res)) {
     if (!line.trim()) continue;
@@ -174,7 +210,8 @@ async function local(company: Company, model: string, q: Ask): Promise<Answer> {
 
 /** These models can hand a question they decline to another model of the same company. */
 const SECOND = /^claude-(fable-5-[12]|opus-5(-[56])?|sonnet-5-[56])$/;
-async function anthropic(company: Company, key: string, model: string, q: Ask): Promise<Answer> {
+const anthropic = (company: Company, key: string, model: string, q: Ask): Promise<Answer> => limited(company, q, (signal) => claude(company, key, model, q, signal));
+async function claude(company: Company, key: string, model: string, q: Ask, signal: AbortSignal): Promise<Answer> {
   const client = new Anthropic({ apiKey: key, authToken: null, maxRetries: 2 });
   try {
     const stream = client.beta.messages.stream({
@@ -184,7 +221,7 @@ async function anthropic(company: Company, key: string, model: string, q: Ask): 
       messages: q.turns.map((t) => ({ role: t.who === 'ai' ? 'assistant' as const : 'user' as const, content: t.text })),
       output_config: { format: { type: 'json_schema', schema: q.shape }, ...(/-[5-9](-\d+)?$/.test(model) ? { effort: 'medium' as const } : {}) },
       ...(SECOND.test(model) ? { betas: ['server-side-fallback-2026-07-01' as const], fallbacks: 'default' as const } : {}),
-    }, q.signal ? { signal: q.signal } : {});
+    }, { signal });
     stream.on('text', (_, all) => q.onText?.(all));
     const m = await stream.finalMessage();
     if (m.stop_reason === 'refusal') throw new AiError('Anthropic did not want to write this lesson.', 'refused');
@@ -193,7 +230,7 @@ async function anthropic(company: Company, key: string, model: string, q: Ask): 
     const text = m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).at(-1) ?? '';
     return { text, model: m.model, read: m.usage.input_tokens + (m.usage.cache_read_input_tokens ?? 0) + (m.usage.cache_creation_input_tokens ?? 0), wrote: m.usage.output_tokens };
   } catch (e) {
-    if (e instanceof AiError || q.signal?.aborted) throw e;
+    if (e instanceof AiError || signal.aborted) throw e;
     if (e instanceof Anthropic.APIConnectionError) throw new AiError(`${named(company)} cannot be reached.`, 'busy');
     if (e instanceof Anthropic.APIError) throw failed(company, e.status ?? 500, e.message);
     throw e;
