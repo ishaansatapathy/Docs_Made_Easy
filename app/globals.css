@@ -340,6 +340,28 @@ a { color: inherit; }
   .stairs__flag { left: calc(var(--run) * 1.6); }
 }
 
+/* Our engine, started with anybody's AI key */
+.keys { padding-block: clamp(5rem, 14vh, 9rem); overflow: clip; }
+.keys__head { display: grid; gap: 1.1rem; }
+@media (min-width: 861px) { .keys .display { font-size: min(6.5vw, 6.3rem); white-space: nowrap; } }
+.keys__line { position: relative; display: grid; grid-template-columns: minmax(0, 1.25fr) clamp(200px, 19vw, 280px) minmax(0, 1.1fr); align-items: center; gap: clamp(1.5rem, 4vw, 4rem); margin-top: clamp(2.5rem, 7vh, 4.5rem); }
+.keys__rack { margin-right: clamp(0px, 4.5vw, 70px); position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.4rem; padding-top: 9px; }
+.keys__plank { position: absolute; inset: 0 0 auto; height: 20px; }
+.keys__one { display: grid; justify-items: center; align-content: start; text-align: center; }
+/* The ring hangs on a nail in the plank: that is the point it swings around. */
+.keys__swing { position: relative; width: 64px; height: 150px; transform-origin: 50% 0.9rem; }
+.keys__key { position: absolute; left: 50%; top: 50%; width: 150px; height: 64px; margin: -32px 0 0 -75px; z-index: 1; will-change: transform; }
+.keys__one h3 { margin-top: 1.3rem; font: 800 clamp(1.45rem, 2vw, 2rem)/1.05 var(--hand); letter-spacing: -0.02em; }
+.keys__one p { margin-top: 0.4rem; max-width: 22ch; color: var(--mute); line-height: 1.45; }
+.keys__engine { position: relative; z-index: 2; width: 100%; }
+.keys__board { background: var(--board); border-radius: 18px; }
+.keys__board svg { width: 100%; }
+.keys__slab { position: absolute; left: 0; top: 0; z-index: 3; width: 76px; height: 44px; margin: -22px 0 0 -38px; border: 3px solid var(--chalk); border-radius: 8px; background: var(--board); visibility: hidden; pointer-events: none; }
+@media (max-width: 860px) {
+  .keys__line { grid-template-columns: 1fr; gap: 2.6rem; }
+  .keys__engine { width: 210px; justify-self: end; margin-right: 6vw; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .confused { height: auto; }
   .confused__stage { position: relative; }
