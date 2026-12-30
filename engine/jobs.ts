@@ -15,6 +15,8 @@ const lanes = (place.docsLanes ??= Object.fromEntries(Object.keys(LANES).map((n)
 const laneOf = (key: string): Name => (/^(docs|voice) /.exec(key)?.[1] as Name | undefined) ?? 'write';
 
 export const running = (key: string): Progress | undefined => jobs.get(key)?.progress;
+/** How much is running and waiting, for whoever watches this server. */
+export const load = (): Record<Name, { running: number; waiting: number }> => Object.fromEntries(Object.entries(lanes).map(([n, l]) => [n, { running: l.running, waiting: l.waiting.length }])) as Record<Name, { running: number; waiting: number }>;
 /** Starts a work. Whoever asks for the same while it runs gets the one that runs. */
 export function start(key: string, work: (say: (p: Progress) => void) => Promise<unknown>): Promise<unknown> {
   const old = jobs.get(key);
