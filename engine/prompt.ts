@@ -2,7 +2,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Lang, Style } from '../lib/class/types';
-import { ICONS } from './talk';
 import { plain, weight, type Block } from './types';
 
 /** A block of the docs with the number under which the writer knows it. */
@@ -19,11 +18,12 @@ export interface Place {
 const LINES = 70;
 
 export const linesOf = (b: Block): string[] => (b.kind === 'code' ? b.text.split('\n').slice(0, LINES) : []);
-/** How many words the voice should say: about half of what the docs write, never a lecture. */
+/** Spoken words for so many words of the docs: about half of them, never a lecture. */
+export const spoken = (source: number): number => Math.min(230, Math.max(110, source * 0.5));
+/** How many words the voice should say. */
 export function length(pieces: Piece[], kind: Place['kind']): [least: number, most: number] {
   if (kind === 'doubt') return [35, 95];
-  const source = pieces.reduce((n, p) => n + weight(p.block), 0);
-  const goal = Math.min(230, Math.max(110, source * 0.5));
+  const goal = spoken(pieces.reduce((n, p) => n + weight(p.block), 0));
   return [Math.round(goal * 0.8), Math.round(goal * 1.2)];
 }
 
@@ -36,6 +36,9 @@ const cache = new Map<string, Promise<string>>();
 const file = (name: string): Promise<string> => cache.get(name) ?? cache.set(name, readFile(join(process.cwd(), 'teaching', name), 'utf8')).get(name)!;
 export type Lexicon = Record<Style, Record<Lang, string[]>> & { never: Partial<Record<Lang, string[]>> };
 export const lexicon = async (): Promise<Lexicon> => JSON.parse(await file('lexicon.json')) as Lexicon;
+
+/** Pictures for things that are no technology. The board knows many more, but a short list is read better. */
+export const PICTURES = 'user users browser server database doc folder code terminal phone laptop globe cloud lock key mail bell queue layers cpu memory clock calendar gear package box bug warning search image video network shield brain bot rocket hammer book house store truck building money cart coffee chef utensils'.split(' ');
 
 /** The rules. They do not change from lesson to lesson, so a provider can keep them. */
 export async function rules(style: Style, lang: Lang): Promise<string> {
@@ -70,7 +73,8 @@ It is dark and empty, and draws itself while the voice speaks. "draw" lists what
 - point:b2 5-7 @ app dot get. Lights up lines of code that stand on the board.
 - good:app @ works. A green ring around a thing. bad:app @ breaks. A pink cross through it.
 - run:app>db>app @ comes back. A dot runs along these arrows. fade:app,db @ forget. Puts things into the background.
-A colour stands before the @: #pink trouble, #green what works, #yellow the new word, #blue a remark. Without one it is white.${style === 'problem' ? ` A box can get a picture in the same way: ${ICONS.map((x) => `#${x}`).join(' ')}.` : ''}
+A colour stands before the @: #pink trouble, #green what works, #yellow the new word, #blue a remark. Without one it is white.
+The board knows the real logos of thousands of technologies. It adds the right one by itself when the exact name stands on a box: "JavaScript", "Docker", "AWS Lambda", not "JS stuff" or "the cloud thing". So name real things by their real name.${style === 'problem' ? ` Everything else can get a picture, in the same way as a colour: ${PICTURES.map((x) => `#${x}`).join(' ')}.` : ''}
 Rules: 3 to 6 things on one board. Two to four lines in "draw" of every step, about one for every 10 words, in the order in which they are spoken. A picture stays and grows. "fresh": true wipes it for a new picture, then nothing from before can be used. A thing must stand on the board before an arrow or a note can use it. Show real things: the real path, the real input, the real output.
 
 # The answer

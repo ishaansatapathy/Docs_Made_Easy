@@ -1,7 +1,7 @@
 import { gsap } from 'gsap';
 import rough from 'roughjs';
 import { INKS, make, strokes, trace, type } from '../ink';
-import { read, type At, type Icon, type Item, type Lang, type Lesson, type P, type Rect, type Timing } from './types';
+import { inBox, NEXT, picWide, read, type At, type Icon, type Item, type Lang, type Lesson, type P, type Pic, type Rect, type Timing } from './types';
 
 /** Line icons on a field of 24 by 24. */
 const ICONS: Record<Icon, string[]> = {
@@ -94,15 +94,18 @@ export function buildLesson(svg: SVGSVGElement, lesson: Lesson, timing: Timing[]
     make('circle', { cx: 2, cy: 2, r: 1.5, fill: '#3a3a3e' }, dots);
     make('rect', { x: -3000, y: -3000, width: 9000, height: 9000, fill: 'url(#dots)' }, svg);
   }
-  const things = new Map<string, { g: SVGGElement; at: Rect; way?: SVGPathElement }>();
+  /** at: where arrows touch it. all: with its name, for a ring around it. */
+  const things = new Map<string, { g: SVGGElement; at: Rect; all?: Rect; way?: SVGPathElement }>();
+  /** What gets a ring later: arrows end outside of it. */
+  const ringed = new Set(lesson.steps.flatMap((s) => s.draw.flatMap((d) => ('ring' in d ? [d.ring] : []))));
   const tl = gsap.timeline({ paused: true });
   let seed = 1;
   let glow: SVGRectElement | undefined;
 
-  /** One line, by hand or clean, ready to draw itself. Two passes by hand: that is how the lines of a sketch look. */
-  const lines = (d: string, color: string, into: SVGGElement, width: number): SVGPathElement[][] => {
+  /** One line, by hand or clean, ready to draw itself. Two passes by hand: that is how the lines of a sketch look. k: how much bigger it is shown, so that small icons do not shake more than big boxes. */
+  const lines = (d: string, color: string, into: SVGGElement, width: number, k = 1): SVGPathElement[][] => {
     if (!hand) return [[make('path', { d, fill: 'none', stroke: color, 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, into)]];
-    return [0, 1].map(() => strokes(rc.path(d, { seed: seed++, stroke: color, strokeWidth: width * 0.8, roughness: 1.1, bowing: 0.9, disableMultiStroke: true, preserveVertices: true }), into));
+    return [0, 1].map(() => strokes(rc.path(d, { seed: seed++, stroke: color, strokeWidth: width * 0.8, roughness: 1.1, bowing: 0.9, maxRandomnessOffset: 2 / k, disableMultiStroke: true, preserveVertices: true }), into));
   };
   const line = (d: string, color: string, into: SVGGElement, at: number, seconds: number, width = 3): void => lines(d, color, into, width).forEach((pass) => trace(tl, pass, at, seconds));
 
@@ -119,11 +122,25 @@ export function buildLesson(svg: SVGSVGElement, lesson: Lesson, timing: Timing[]
     return [side === 'r' ? [x + w + GAP, y + h / 2 + shift] : side === 'l' ? [x - GAP, y + h / 2 + shift] : side === 't' ? [x + w / 2 + shift, y - GAP] : [x + w / 2 + shift, y + h + GAP], side];
   };
 
+  /** A logo is simply there, with a small jump. The lines of an icon draw themselves. Gives back the seconds. */
+  const picture = (g: SVGGElement, pic: Pic, [x, y, w, h]: Rect, color: string, at: number, hurry: number): number => {
+    if ('logo' in pic) {
+      const el = make('image', { href: `/symbols/${pic.logo}.svg`, x, y, width: w, height: h }, g);
+      tl.fromTo(el, { opacity: 0, scale: 0.55, transformOrigin: '50% 50%' }, { opacity: 1, scale: 1, duration: 0.36 * hurry, ease: 'back.out(1.8)' }, at);
+      return 0.3 * hurry;
+    }
+    const k = Math.min(w, h) / 24;
+    const inner = make('g', { transform: `translate(${x + w / 2 - 12 * k} ${y + h / 2 - 12 * k}) scale(${k})` }, g);
+    const seconds = 0.45 * hurry;
+    trace(tl, ('icon' in pic ? ICONS[pic.icon] : pic.lines).flatMap((p) => lines(p, color, inner, 3 / k, k).flat()), at, seconds);
+    return seconds;
+  };
+
   /** Puts one thing on the board and gives back how long it takes and what it covers. */
   const put = (d: Item, at: number, hurry: number): { seconds: number; box?: Rect } => {
     const color = INKS[d.ink ?? 'white'];
     const g = make('g', {}, svg);
-    const keep = (box: Rect, way?: SVGPathElement): void => void (d.id && things.set(d.id, { g, at: box, ...(way ? { way } : {}) }));
+    const keep = (box: Rect, more: { way?: SVGPathElement; all?: Rect } = {}): void => void (d.id && things.set(d.id, { g, at: box, ...more }));
     const typing = (text: string): number => (d.for ?? Math.min(1.25, 0.16 + text.length * 0.028)) * hurry;
     if ('box' in d) {
       const [x, y, w, h] = d.box;
@@ -135,12 +152,37 @@ export function buildLesson(svg: SVGSVGElement, lesson: Lesson, timing: Timing[]
       if (!d.text) return { seconds, box: d.box };
       const size = d.size ?? 34;
       const rows = d.text.split('\n').length;
-      const text = d.code ? words(g, d.text, [x + 26, y + h / 2 + size * (0.34 - ((rows - 1) * LINE) / 2)], size, color, false, true) : words(g, d.text, [x + w / 2, y + h / 2 + size * (0.34 - ((rows - 1) * LINE) / 2)], size, color, true);
+      const base = y + h / 2 + size * (0.34 - ((rows - 1) * LINE) / 2);
+      const p = d.pic && !d.code ? inBox(d.pic, size, rows) : undefined;
+      let from = at + seconds * 0.8;
+      if (d.pic && p) from += picture(g, d.pic, [x + 28, y + (h - p.h) / 2, p.w, p.h], color, from, hurry) * 0.7;
+      const text = d.code ? words(g, d.text, [x + 26, base], size, color, false, true) : words(g, d.text, [x + w / 2 + (p ? (p.w + NEXT) / 2 : 0), base], size, color, true);
+      // The language of a piece of code, in its corner.
+      if (d.pic && d.code) picture(g, d.pic, [x + w - 16 - picWide(d.pic, 40), y + 14, picWide(d.pic, 40), 40], INKS.grey, from, hurry);
       const more = typing(d.text);
-      type(tl, text, at + seconds * 0.8, more);
-      return { seconds: seconds * 0.8 + more, box: d.box };
+      type(tl, text, from, more);
+      return { seconds: from - at + more, box: d.box };
     }
-    if ('text' in d && 'at' in d && !('icon' in d)) {
+    if ('icon' in d || 'lines' in d || 'logo' in d) {
+      const { size = 96, at: [cx, cy], text, letters = 29, level } = d;
+      const w = picWide(d, size);
+      const box: Rect = [cx - w / 2, cy - size / 2, w, size];
+      const seconds = picture(g, d, box, color, at, hurry);
+      if (!text) {
+        keep(box);
+        return { seconds, box };
+      }
+      const el = words(g, text, [cx, cy + size / 2 + 12 + letters * 0.86], letters, color, true);
+      // Measured before it is typed: until then the text is empty.
+      const b = el.getBBox();
+      const left = Math.min(box[0], b.x);
+      const all: Rect = [left, box[1], Math.max(box[0] + w, b.x + b.width) - left, Math.max(size + 44, b.y + b.height - box[1])];
+      keep(!level ? [box[0], box[1], w, size + 44] : d.id && ringed.has(d.id) ? [all[0], box[1], all[2], size] : box, { all });
+      const more = typing(text);
+      type(tl, el, at + seconds * 0.7, more);
+      return { seconds: seconds * 0.7 + more, box: all };
+    }
+    if ('text' in d && 'at' in d) {
       const el = words(g, d.text, d.at, d.size ?? 32, color, !!d.mid, d.code);
       const b = el.getBBox();
       const box: Rect = [b.x, b.y, b.width, b.height];
@@ -166,7 +208,7 @@ export function buildLesson(svg: SVGSVGElement, lesson: Lesson, timing: Timing[]
       const xs = points.map((p) => p[0]);
       const ys = points.map((p) => p[1]);
       const box: Rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
-      keep(box, way);
+      keep(box, { way });
       if (!d.text) return { seconds: seconds + 0.1, box };
       // The words stand over the longest part of the way, or to the right of it if that part goes up or down.
       let best = 0;
@@ -183,24 +225,6 @@ export function buildLesson(svg: SVGSVGElement, lesson: Lesson, timing: Timing[]
       const all = cover([corners(box), [t.x, t.y, t.x + t.width, t.y + t.height]]);
       return { seconds: seconds * 0.6 + more, box: [all[0], all[1], all[2] - all[0], all[3] - all[1]] };
     }
-    if ('icon' in d) {
-      const size = d.size ?? 96;
-      const [cx, cy] = d.at;
-      const k = size / 24;
-      const inner = make('g', { transform: `translate(${cx - size / 2} ${cy - size / 2}) scale(${k})` }, g);
-      const parts = ICONS[d.icon].flatMap((p) => lines(p, color, inner, 3 / k).flat());
-      const seconds = 0.45 * hurry;
-      trace(tl, parts, at, seconds);
-      const box: Rect = [cx - size / 2, cy - size / 2, size, size];
-      keep(d.text ? [box[0], box[1], size, size + 44] : box);
-      if (!d.text) return { seconds, box };
-      const el = words(g, d.text, [cx, cy + size / 2 + 36], 29, color, true);
-      // Measured before it is typed: until then the text is empty.
-      const b = el.getBBox();
-      const more = typing(d.text);
-      type(tl, el, at + seconds * 0.7, more);
-      return { seconds: seconds * 0.7 + more, box: [Math.min(box[0], b.x), box[1], Math.max(size, b.width), size + 44] };
-    }
     if ('draw' in d) {
       const inner = make('g', { transform: `translate(${d.at.join(' ')})` }, g);
       const seconds = (d.for ?? 0.5) * hurry;
@@ -212,7 +236,8 @@ export function buildLesson(svg: SVGSVGElement, lesson: Lesson, timing: Timing[]
       return { seconds, box };
     }
     if ('ring' in d || 'cross' in d) {
-      const [x, y, w, h] = things.get('ring' in d ? d.ring : d.cross)!.at;
+      const it = things.get('ring' in d ? d.ring : d.cross)!;
+      const [x, y, w, h] = ('ring' in d && it.all) || it.at;
       if ('ring' in d) line(around([x - 12, y - 12, w + 24, h + 24], 26), color, g, at, 0.45 * hurry, 4.5);
       else {
         const [cx, cy, s] = [x + w / 2, y + h / 2, 24];

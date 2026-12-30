@@ -1,8 +1,8 @@
 // What the writer gives back: the words of the lesson, and for every step a list of what appears on the board. "box:app Express app @ your app": a box, on the words "your app".
 // No positions: those come from the layout.
 import { z } from 'zod';
+import { isSymbol } from './symbols';
 
-export const ICONS = ['user', 'doc', 'db', 'spark', 'terminal', 'chip', 'server', 'browser', 'cloud', 'lock', 'clock', 'gear', 'folder', 'queue', 'phone', 'package', 'bug'] as const;
 export const COLORS = ['white', 'grey', 'pink', 'green', 'yellow', 'blue', 'violet'] as const;
 export const DOES = ['box', 'arrow', 'note', 'code', 'point', 'item', 'good', 'bad', 'run', 'fade'] as const;
 
@@ -15,6 +15,7 @@ export interface Op {
   text?: string;
   from?: string;
   to?: string;
+  /** The symbol that the writer wants, like "user" or "aws-lambda". */
   icon?: string;
   color?: string;
   dashed?: boolean;
@@ -27,6 +28,19 @@ export const wordsOf = (text: string): string[] => text.split(/\s+/).filter(Bool
 /** A word without its dress. */
 export const bare = (w: string): string => w.toLowerCase().normalize('NFC').replace(/['’]s$/u, '').replace(/[^\p{L}\p{M}\p{N}+#]+/gu, '');
 
+/** Takes the tags out of a text: "#green", "#docker", "#dashed". A # that means something else, like "#top", stays. */
+export function untag(text: string): Pick<Op, 'text' | 'color' | 'icon' | 'dashed'> & { text: string } {
+  const out: Pick<Op, 'color' | 'icon' | 'dashed'> = {};
+  const rest = ` ${text}`.replace(/\s#([\w+.-]+)(?=\s|$)/g, (whole, tag: string) => {
+    const t = tag.toLowerCase();
+    if ((COLORS as readonly string[]).includes(t)) out.color = t;
+    else if (t === 'dashed') out.dashed = true;
+    else if (t !== 'none' && !isSymbol(t)) return whole;
+    else if (t !== 'none') out.icon = t;
+    return '';
+  });
+  return { ...out, text: rest.trim() };
+}
 /** One line of the drawing: "arrow:app>db saves #green @ saves it". */
 function line(raw: string): { op: Op; on: string } | undefined {
   const [, what = '', all = ''] = /^\W*(\w+)\s*:\s*([^]*)$/.exec(raw.replace(/[{}]\s*$/, '')) ?? [];
@@ -34,15 +48,8 @@ function line(raw: string): { op: Op; on: string } | undefined {
   if (!DOES.includes(kind)) return undefined;
   const cut = all.lastIndexOf(' @ ');
   const on = cut < 0 ? '' : all.slice(cut + 3).trim();
-  const op: Op = { do: kind };
-  const rest = ` ${cut < 0 ? all : all.slice(0, cut)}`.replace(/\s#(\w+)(?=\s|$)/g, (whole, tag: string) => {
-    const t = tag.toLowerCase();
-    if ((COLORS as readonly string[]).includes(t)) op.color = t;
-    else if ((ICONS as readonly string[]).includes(t)) op.icon = t;
-    else if (t === 'dashed') op.dashed = true;
-    else return t === 'none' ? '' : whole;
-    return '';
-  }).trim();
+  const { text: rest, ...tags } = untag(cut < 0 ? all : all.slice(0, cut));
+  const op: Op = { do: kind, ...tags };
   // Ids that belong together stand together: a>b, or a, b.
   const [, first = '', more = ''] = /^((?:[^\s>→,]|\s*(?:->|[>→,])\s*)+)\s*([^]*)$/.exec(rest) ?? [];
   const ids = first.split(/\s*(?:->|[>→,])\s*/).filter(Boolean).map((x) => x.toLowerCase());

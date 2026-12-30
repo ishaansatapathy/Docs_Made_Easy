@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compose } from '../engine/layout';
+import { symbols } from '../engine/symbols';
 import { draft } from '../engine/timing';
 import { align } from '../engine/voice';
 import type { Op } from '../engine/talk';
@@ -12,7 +13,7 @@ const pick = <T>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)]!;
 const NAMES = ['App', 'Browser', 'Express app', 'PostgreSQL', 'Your PDF', 'Vector DB', 'LLM', 'user', 'Router', 'Middleware one', 'Access token', 'Job queue', 'Worker', 'Load balancer', 'Cache', 'Heap memory'];
 const LABELS = ['request', 'reads', 'JSON answer', 'next()', '3 best chunks', 'token', undefined, undefined];
 const NOTES = ['only one owner', '3,000 pages', 'slow, every time', 'runs before every request', 'just numbers'];
-const CODE = { rows: ["const express = require('express')", 'const app = express()', '', "app.get('/', (req, res) => {", "  res.send('Hello World!')", '})'], first: 1 };
+const CODE = { rows: ["const express = require('express')", 'const app = express()', '', "app.get('/', (req, res) => {", "  res.send('Hello World!')", '})'], first: 1, lang: 'js' };
 
 function board(kind: 'chain' | 'loop' | 'pair' | 'fan' | 'tree' | 'none', n: number): Op[] {
   const ids = Array.from({ length: n }, (_, i) => `n${i}`);
@@ -31,12 +32,16 @@ function board(kind: 'chain' | 'loop' | 'pair' | 'fan' | 'tree' | 'none', n: num
   return draw;
 }
 test('360 boards of every usual form: nothing touches anything', () => {
+  const { of, lang } = symbols({ page: 'https://expressjs.com/', docs: 'Express.js', text: '' });
+  let logos = 0;
   for (let i = 0; i < 360; i++) {
     const draw = board((['chain', 'loop', 'pair', 'fan', 'tree', 'none'] as const)[i % 6]!, 2 + Math.floor(rnd() * 5));
-    const { lesson, troubles } = compose({ title: 'Ownership', steps: [{ name: 'x', say: 'one two three', fresh: false, draw }] }, i % 2 ? 'story' : 'problem', { code: () => CODE });
+    const { lesson, troubles } = compose({ title: 'Ownership', steps: [{ name: 'x', say: 'one two three', fresh: false, draw }] }, i % 2 ? 'story' : 'problem', { code: () => CODE, pic: of, lang });
     assert.deepEqual(troubles, [], JSON.stringify(draw));
     assert.ok(lesson.steps[0]!.draw.length >= draw.length);
+    logos += JSON.stringify(lesson).split('"logo"').length - 1;
   }
+  assert.ok(logos > 200, `${logos} logos`);
 });
 test('a silent lesson has a time for every word, in order', () => {
   const say = "So the browser asks for the root. What does the app do? It sends Hello World back, and that's it.";

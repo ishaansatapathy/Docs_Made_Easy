@@ -154,7 +154,7 @@ async function local(company: Company, model: string, q: Ask): Promise<Answer> {
   const { properties } = q.shape as { properties?: { steps?: object } };
   const format = q.steps && properties?.steps ? { ...q.shape, properties: { ...properties, steps: { ...properties.steps, maxItems: q.steps } } } : q.shape;
   const res = await send(company, `${COMPANIES.ollama.url}/api/chat`, '', {
-    model, stream: true, think: false, format, keep_alive: '20m', options: { num_ctx: 12288, num_predict: q.most ?? 6000, temperature: 0.4 },
+    model, stream: true, think: false, format, keep_alive: '1m', options: { num_ctx: 12288, num_predict: q.most ?? 6000, temperature: 0.4 },
     messages: [{ role: 'system', content: q.system }, ...q.turns.map((t) => ({ role: t.who === 'ai' ? 'assistant' : 'user', content: t.text }))],
   }, q.signal);
   const out: Answer = { text: '', model, read: 0, wrote: 0 };

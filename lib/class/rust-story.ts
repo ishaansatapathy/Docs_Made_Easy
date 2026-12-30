@@ -42,7 +42,7 @@ export const rustStory: Lesson = {
         { on: 'pile', draw: PILE, at: [205, 962], for: 0.6 },
         { text: 'forgot!', at: [205, 1022], mid: true, ink: 'pink', size: 31 },
         { on: 'take', text: 'taken too early!', at: [205, 1078], mid: true, ink: 'pink', size: 31 },
-        { on: 'c', text: 'C', at: [205, 1178], mid: true, size: 48 },
+        { on: 'c', logo: 'c', at: [205, 1162], size: 54 },
         { text: 'you free the memory', at: [205, 1222], mid: true, ink: 'grey', size: 27 },
       ],
     },
@@ -57,7 +57,9 @@ export const rustStory: Lesson = {
         { on: 'clean', text: 'a cleaner comes', at: [600, 838], mid: true, size: 31 },
         { on: 'stop', text: 'everybody stops\nand waits', at: [600, 950], mid: true, ink: 'pink', size: 33 },
         { on: 'gc', text: 'garbage collector', at: [600, 1222], mid: true, ink: 'grey', size: 27 },
-        { text: 'Java, Go, JS', at: [600, 1176], mid: true, size: 42 },
+        { logo: 'java', at: [532, 1160], size: 54 },
+        { logo: 'go', at: [600, 1161], size: 54 },
+        { logo: 'javascript', at: [668, 1162], size: 46 },
       ],
     },
     {
@@ -107,6 +109,7 @@ export const rustStory: Lesson = {
       },
       draw: [
         { id: 'rust', text: 'Rust', at: [1430, 180], size: 104 },
+        { logo: 'rust', at: [1790, 146], size: 128 },
         { on: 'nogc', draw: TICK, at: [1432, 290], ink: 'green', for: 0.2 },
         { text: 'no garbage collector', at: [1500, 296], size: 39 },
         { on: 'fast', draw: TICK, at: [1432, 380], ink: 'green', for: 0.2 },

@@ -1,25 +1,32 @@
 // Gives everything on the board its place. The writer says "App → Server", this file knows where that is, so nothing overlaps.
-import type { Icon, Item, Lesson, P, Rect, Step, Style } from '../lib/class/types';
+import { inBox, NEXT, picWide, type Item, type Lesson, type P, type Pic, type Rect, type Step, type Style } from '../lib/class/types';
 import type { Ink } from '../lib/ink';
-import { wordsOf, type Op, type Talk } from './talk';
+import { untag, wordsOf, type Op, type Talk } from './talk';
 import { LINE, UP, wide, wrap, type Face } from './widths';
 
 /** The normal size of a board, and the space at its top for the title. */
 const W = 1200;
 const H = 600;
-const TOP = 118;
+export const TOP = 118;
 const EDGE = 44;
+/** A picture on the board, and the space between it and its name. */
+const PIC = 92;
+const UNDER = 12;
+/** The number of this way to draw. A saved lesson with another one is drawn again when somebody opens it. */
+export const LOOK = 2;
 
 interface Note { key: string; rows: string[]; size: number; w: number; h: number; ink: Ink }
 interface Thing {
   id: string;
-  kind: 'box' | 'icon' | 'code' | 'list';
+  kind: 'box' | 'pic' | 'code' | 'list';
   rows: string[];
   size: number;
   /** The thing itself, without its notes. */
   w: number;
   h: number;
-  icon?: Icon;
+  /** Arrows touch its sides only this far down: the name under a picture stays free. */
+  touch: number;
+  pic?: Pic;
   notes: Note[];
   /** Lines that come one by one: the points of a list. */
   items?: { key: string; rows: string[]; ink?: Ink }[];
@@ -37,19 +44,26 @@ interface Look { face: Face; box: number; note: number; label: number }
 const looks = (style: Style, small = 1): Look => (style === 'story' ? { face: 'hand', box: 34 * small, note: 28 * small, label: 27 * small } : { face: 'clean', box: 31 * small, note: 26 * small, label: 25 * small });
 const block = (rows: string[], size: number, face: Face): { w: number; h: number } => ({ w: Math.max(...rows.map((r) => wide(r, size, face))), h: rows.length * size * LINE });
 
+/** The height at which arrows meet a thing, from its top. */
+const mid = (t: Thing): number => t.touch / 2;
+
 /** A box with its words, a picture with its name, a piece of code or a list. */
-function makeThing(op: Op, id: string, look: Look, style: Style, code?: { rows: string[]; first: number }): Thing {
-  const base = { id, notes: [], x: 0, y: 0 };
+function makeThing(op: Op, id: string, look: Look, style: Style, pic?: Pic, code?: Code): Thing {
+  const base = { id, notes: [], x: 0, y: 0, ...(pic ? { pic } : {}) };
   if (code) {
     const longest = Math.max(18, ...code.rows.map((r) => r.length));
     const size = Math.max(17, Math.min(26, Math.floor(1010 / (longest * 0.55)), Math.floor(430 / (code.rows.length * LINE))));
     const { w, h } = block(code.rows, size, 'code');
-    return { ...base, kind: 'code', rows: code.rows, size, w: Math.max(w, 220) + 56, h: h + 40, first: code.first };
+    // The logo of the language stands in the corner, next to the first lines.
+    const beside = pic ? Math.max(...code.rows.slice(0, 2).map((r) => wide(r, size, 'code'))) + 62 : 0;
+    return { ...base, kind: 'code', rows: code.rows, size, w: Math.max(w, 220, beside) + 56, h: h + 40, touch: h + 40, first: code.first };
   }
   const rows = wrap(op.text ?? op.id ?? '', look.box * 8.4, look.box, look.face);
   const { w, h } = block(rows, look.box, look.face);
-  if (op.icon && style === 'problem') return { ...base, kind: 'icon', rows, size: look.box * 0.94, icon: op.icon as Icon, w: Math.max(92, w * 0.94), h: 92 + 12 + h * 0.94 };
-  return { ...base, kind: 'box', rows, size: look.box, w: Math.max(118, w + 56), h: Math.max(80, h + 42) };
+  if (pic && style === 'problem') return { ...base, kind: 'pic', rows, size: look.box * 0.94, w: Math.max(picWide(pic, PIC), w * 0.94), h: PIC + UNDER + h * 0.94, touch: PIC };
+  const p = pic ? inBox(pic, look.box, rows.length) : { w: -NEXT, h: 0 };
+  const high = Math.max(80, h + 42, p.h + 26);
+  return { ...base, kind: 'box', rows, size: look.box, w: Math.max(118, w + 56 + p.w + NEXT), h: high, touch: high };
 }
 
 /** Everything that is connected, from left to right. */
@@ -94,7 +108,7 @@ function flow(things: Thing[], edges: Edge[], look: Look): Placed {
   const noteSize = (t: Thing): { w: number; h: number } => ({ w: Math.max(0, ...t.notes.map((n) => n.w)), h: t.notes.reduce((n, x) => n + x.h + 8, 0) });
   for (const t of things) {
     const n = noteSize(t);
-    put(t.id, layer.get(t.id)!, { thing: t, w: Math.max(t.w, n.w), up: t.h / 2, down: t.h / 2 + (n.h ? n.h + 8 : 0) });
+    put(t.id, layer.get(t.id)!, { thing: t, w: Math.max(t.w, n.w), up: mid(t), down: t.h - mid(t) + (n.h ? n.h + 8 : 0) });
   }
   const chains = new Map<Edge, string[]>();
   for (const e of forward) {
@@ -172,7 +186,7 @@ function flow(things: Thing[], edges: Edge[], look: Look): Placed {
   for (const t of things) {
     const c = cells.get(t.id)!;
     t.x = xs[layer.get(t.id)!]! - t.w / 2;
-    t.y = c.mid - t.h / 2;
+    t.y = c.mid - mid(t);
     placed.things.set(t.id, t);
   }
 
@@ -190,9 +204,9 @@ function flow(things: Thing[], edges: Edge[], look: Look): Placed {
   const shift = (id: string, side: 'r' | 'l', e: Edge): number => {
     const list = [...sideOf.get(`${id}${side}`)!].sort((a, b) => midOf(a, side === 'r' ? 'from' : 'to') - midOf(b, side === 'r' ? 'from' : 'to'));
     const pair = [...twin].some((t) => (t.from === e.to && t.to === e.from) || (t.from === id || t.to === id) && list.length === 1 && (t.from === e.to || t.to === e.to) && (t.from === e.from || t.to === e.from));
-    if (pair && list.length === 1) return -Math.min(30, placed.things.get(id)!.h / 4 + 4);
+    if (pair && list.length === 1) return -Math.min(30, placed.things.get(id)!.touch / 4 + 4);
     if (list.length < 2) return 0;
-    const room = Math.min(30, (placed.things.get(id)!.h - 30) / (list.length - 1));
+    const room = Math.min(30, (placed.things.get(id)!.touch - 30) / (list.length - 1));
     return (list.indexOf(e) - (list.length - 1) / 2) * room;
   };
   const GAP = 10;
@@ -207,11 +221,11 @@ function flow(things: Thing[], edges: Edge[], look: Look): Placed {
     let [sa, sb] = [shift(e.from, 'r', e), shift(e.to, 'l', e)];
     const [ax, bx] = [a.x + a.w + GAP, b.x - GAP];
     // A small step in a line looks like a mistake, so both ends move to one height.
-    if (chain.length === 2 && Math.abs(a.y + a.h / 2 + sa - (b.y + b.h / 2 + sb)) < 26) {
-      const y = Math.min(Math.max((a.y + a.h / 2 + sa + b.y + b.h / 2 + sb) / 2, Math.max(a.y, b.y) + 14), Math.min(a.y + a.h, b.y + b.h) - 14);
-      [sa, sb] = [y - a.y - a.h / 2, y - b.y - b.h / 2];
+    if (chain.length === 2 && Math.abs(a.y + mid(a) + sa - (b.y + mid(b) + sb)) < 26) {
+      const y = Math.min(Math.max((a.y + mid(a) + sa + b.y + mid(b) + sb) / 2, Math.max(a.y, b.y) + 14), Math.min(a.y + a.touch, b.y + b.touch) - 14);
+      [sa, sb] = [y - a.y - mid(a), y - b.y - mid(b)];
     }
-    const [ay, by] = [a.y + a.h / 2 + sa, b.y + b.h / 2 + sb];
+    const [ay, by] = [a.y + mid(a) + sa, b.y + mid(b) + sb];
     const way = (via: P[]): void => void placed.ways.set(e.key, { key: e.key, from: [e.from, 'r', sa], to: [e.to, 'l', sb], ...(via.length ? { via } : {}), points: [[ax, ay], ...via, [bx, by]] });
     if (chain.length === 2) {
       if (Math.abs(ay - by) < 1) {
@@ -253,9 +267,9 @@ function flow(things: Thing[], edges: Edge[], look: Look): Placed {
     const [a, b] = [placed.things.get(e.from)!, placed.things.get(e.to)!];
     const ask = placed.ways.get(forward.find((f) => f.from === e.to && f.to === e.from)!.key)!;
     const y = ask.points[0]![1] + (e.label.length ? 30 + e.label.length * look.label * LINE : 34);
-    const fits = y < Math.min(a.y + a.h, b.y + b.h) - 8 && Math.abs(ask.points[0]![1] - ask.points.at(-1)![1]) < 1;
+    const fits = y < Math.min(a.y + a.touch, b.y + b.touch) - 8 && Math.abs(ask.points[0]![1] - ask.points.at(-1)![1]) < 1;
     if (fits) {
-      placed.ways.set(e.key, { key: e.key, from: [e.from, 'l', y - a.y - a.h / 2], to: [e.to, 'r', y - b.y - b.h / 2], points: [[a.x - GAP, y], [b.x + b.w + GAP, y]] });
+      placed.ways.set(e.key, { key: e.key, from: [e.from, 'l', y - a.y - mid(a)], to: [e.to, 'r', y - b.y - mid(b)], points: [[a.x - GAP, y], [b.x + b.w + GAP, y]] });
       over(e, b.x + b.w + GAP, a.x - GAP, y);
     } else back.add(e);
   }
@@ -273,13 +287,13 @@ function flow(things: Thing[], edges: Edge[], look: Look): Placed {
     const [sa, sb] = self ? [Math.min(34, a.w / 4), -Math.min(34, a.w / 4)] : [slot(a), slot(b)];
     const lane = ceiling() - 40;
     // With something above it, the way up begins at the side.
-    const under = (t: Thing): boolean => columns[layer.get(t.id)!]!.some((c) => c.key !== t.id && c.mid < t.y + t.h / 2);
+    const under = (t: Thing): boolean => columns[layer.get(t.id)!]!.some((c) => c.key !== t.id && c.mid < t.y + mid(t));
     const column = (t: Thing): [number, number] => {
       const w = Math.max(...columns[layer.get(t.id)!]!.map((c) => c.w)) / 2;
       return [xs[layer.get(t.id)!]! - w - 16 - 8 * (used.get(t.id) ?? 0), xs[layer.get(t.id)!]! + w + 16 + 8 * (used.get(t.id) ?? 0)];
     };
-    const leave = under(a) && !self ? { end: [e.from, 'r', a.h / 2 - 16] as End, way: [[a.x + a.w + GAP, a.y + a.h - 16], [column(a)[1], a.y + a.h - 16], [column(a)[1], lane]] as P[] } : { end: [e.from, 't', sa] as End, way: [[a.x + a.w / 2 + sa, a.y - GAP], [a.x + a.w / 2 + sa, lane]] as P[] };
-    const enter = under(b) && !self ? { end: [e.to, 'l', b.h / 2 - 16] as End, way: [[column(b)[0], lane], [column(b)[0], b.y + b.h - 16], [b.x - GAP, b.y + b.h - 16]] as P[] } : { end: [e.to, 't', sb] as End, way: [[b.x + b.w / 2 + sb, lane], [b.x + b.w / 2 + sb, b.y - GAP]] as P[] };
+    const leave = under(a) && !self ? { end: [e.from, 'r', mid(a) - 16] as End, way: [[a.x + a.w + GAP, a.y + a.touch - 16], [column(a)[1], a.y + a.touch - 16], [column(a)[1], lane]] as P[] } : { end: [e.from, 't', sa] as End, way: [[a.x + a.w / 2 + sa, a.y - GAP], [a.x + a.w / 2 + sa, lane]] as P[] };
+    const enter = under(b) && !self ? { end: [e.to, 'l', mid(b) - 16] as End, way: [[column(b)[0], lane], [column(b)[0], b.y + b.touch - 16], [b.x - GAP, b.y + b.touch - 16]] as P[] } : { end: [e.to, 't', sb] as End, way: [[b.x + b.w / 2 + sb, lane], [b.x + b.w / 2 + sb, b.y - GAP]] as P[] };
     const points = [...leave.way, ...enter.way];
     placed.ways.set(e.key, { key: e.key, from: leave.end, to: enter.end, via: points.slice(1, -1), points });
     over(e, leave.way.at(-1)![0], enter.way[0]![0], lane);
@@ -337,7 +351,7 @@ function snake(things: Thing[], edges: Edge[], look: Look): Placed | undefined {
   const all: Placed = { things: new Map([...a.things, ...b.things]), ways: new Map([...a.ways, ...b.ways]), labels: new Map([...a.labels, ...b.labels]), w: 0, h: 0 };
   const [p, q, e] = [one.at(-1)!, two[0]!, next.get(one.at(-1)!.id)!];
   const side = Math.max(p.x + p.w, q.x + q.w) + 44;
-  const [y1, y2] = [p.y + p.h / 2, q.y + q.h / 2];
+  const [y1, y2] = [p.y + mid(p), q.y + mid(q)];
   all.ways.set(e.key, { key: e.key, from: [p.id, 'r', 0], to: [q.id, 'r', 0], via: [[side, y1], [side, y2]], points: [[p.x + p.w + 10, y1], [side, y1], [side, y2], [q.x + q.w + 10, y2]] });
   if (e.label.length) all.labels.set(e.key, { key: e.key, rows: e.label, at: [side + 14, (y1 + y2) / 2], mid: false, size: look.label });
   return box(all, look);
@@ -377,7 +391,9 @@ function pack(groups: Placed[], look: Look, most: number): Placed {
 }
 
 type Board = { op: Op; key: string; step: number }[];
-interface Source { code: (block: string, lines?: string) => { rows: string[]; first: number; lang?: string } | undefined }
+interface Code { rows: string[]; first: number; lang?: string }
+/** What the drawing takes from the docs: the lines of a piece of code, and the symbol of a thing or of a language. */
+export interface Source { code: (block: string, lines?: string) => Code | undefined; pic?: (name: string, tag?: string) => Pic | undefined; lang?: (name: string) => Pic | undefined }
 /** Everything that will stand on one board, with its place. */
 function arrange(board: Board, style: Style, source: Source, small = 1): Placed | undefined {
   const look = looks(style, small);
@@ -390,14 +406,15 @@ function arrange(board: Board, style: Style, source: Source, small = 1): Placed 
       if (things.has(id)) continue;
       const code = op.do === 'code' ? source.code(op.block ?? '', op.lines) : undefined;
       if (op.do === 'code' && !code) continue;
-      last = makeThing(op, id, look, style, code);
+      const pic = code ? code.lang && source.lang?.(code.lang) : source.pic?.(op.text ?? '', op.icon);
+      last = makeThing(op, id, look, style, pic || undefined, code);
       things.set(id, last);
     } else if (op.do === 'item') {
       const id = op.to ?? op.id ?? 'list';
       let list = things.get(id);
       if (!list || list.kind !== 'list') {
         if (list) continue;
-        list = { id, kind: 'list', rows: [], size: look.box * 0.92, w: 0, h: 0, notes: [], items: [], x: 0, y: 0 };
+        list = { id, kind: 'list', rows: [], size: look.box * 0.92, w: 0, h: 0, touch: 0, notes: [], items: [], x: 0, y: 0 };
         things.set(id, list);
       }
       list.items!.push({ key, rows: wrap(op.text ?? '', 430 * small, list.size, look.face), ...(op.color ? { ink: op.color as Ink } : {}) });
@@ -416,7 +433,7 @@ function arrange(board: Board, style: Style, source: Source, small = 1): Placed 
   for (const t of things.values()) {
     if (t.kind !== 'list') continue;
     t.w = Math.max(160, ...t.items!.flatMap((i) => i.rows.map((r) => wide(r, t.size, look.face) + 34)));
-    t.h = t.items!.reduce((n, i) => n + i.rows.length * t.size * LINE + 14, 0);
+    t.h = t.touch = t.items!.reduce((n, i) => n + i.rows.length * t.size * LINE + 14, 0);
   }
   // What is connected belongs together.
   const group = new Map([...things.keys()].map((id) => [id, id]));
@@ -446,7 +463,9 @@ function troubles(p: Placed, look: Look): string[] {
 
 export interface Drawn { lesson: Lesson; troubles: string[] }
 /** The whole lesson, ready for the board. */
-export function compose(talk: Pick<Talk, 'title'> & { steps: Pick<Talk['steps'][number], 'name' | 'say' | 'fresh' | 'draw'>[] }, style: Style, source: Source): Drawn {
+export function compose(written: Pick<Talk, 'title'> & { steps: Pick<Talk['steps'][number], 'name' | 'say' | 'fresh' | 'draw'>[] }, style: Style, source: Source): Drawn {
+  // Older lessons still have tags in their texts that nobody knew then.
+  const talk = { ...written, steps: written.steps.map((s) => ({ ...s, draw: s.draw.map((op) => (op.text?.includes('#') && op.do !== 'code' ? { ...op, ...untag(op.text) } : op)) })) };
   const boards: Board[] = [];
   const boardOf: number[] = [];
   talk.steps.forEach((s, i) => {
@@ -514,8 +533,8 @@ function items(op: Op, key: string, p: Placed, look: Look, on: { on?: string }, 
   if (op.do === 'box' || op.do === 'code') {
     const t = known(op.id ?? key);
     if (!t || (t.kind === 'code') !== (op.do === 'code')) return [];
-    if (t.kind === 'icon') return [{ ...on, id: t.id, icon: t.icon!, at: [t.x + t.w / 2, t.y + 46], size: 92, text: t.rows.join(' '), ...ink }];
-    return [{ ...on, id: t.id, box: [t.x, t.y, t.w, t.h], text: t.rows.join('\n'), size: t.size, ...(t.kind === 'code' ? { code: true, round: 14 } : {}), ...ink }];
+    if (t.kind === 'pic') return [{ ...on, id: t.id, ...t.pic!, at: [t.x + t.w / 2, t.y + mid(t)], size: PIC, text: t.rows.join('\n'), letters: t.size, level: true, ...ink }];
+    return [{ ...on, id: t.id, box: [t.x, t.y, t.w, t.h], text: t.rows.join('\n'), size: t.size, ...(t.pic ? { pic: t.pic } : {}), ...(t.kind === 'code' ? { code: true, round: 14 } : {}), ...ink }];
   }
   if (op.do === 'item') {
     const list = known(op.to ?? op.id ?? 'list');
