@@ -225,8 +225,8 @@ export function Player({ lesson, time, lang, title, audio, keepSound, top, side,
         // It has just been taken off the page, or put there.
         const line = tl.current;
         if (!line || !steps.current || !cuts.length) return;
-        // It begins as soon as the whole drawing can be seen. Behind a full screen nothing begins.
-        if (!started && !calm() && svg.current!.getBoundingClientRect().bottom < innerHeight + 30 && (!document.querySelector('.is-full') || room.current!.closest('.is-full'))) {
+        // It begins as soon as the whole drawing can be seen. Behind a full screen or a question nothing begins.
+        if (!started && !calm() && svg.current!.getBoundingClientRect().bottom < innerHeight + 30 && (!document.querySelector('.is-full') || room.current!.closest('.is-full')) && !document.querySelector('dialog[open]')) {
           started = true;
           if (line.time() === 0) play();
         }

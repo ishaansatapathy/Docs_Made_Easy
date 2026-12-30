@@ -1,69 +1,129 @@
-// The recorded voice of a lesson. It costs credits of our account, so nothing is recorded by itself: somebody sees the price and asks for it, and every day has a limit.
+// The recorded voice of a lesson. It costs credits of our account. So somebody is asked, once for all lessons of the docs, and sees the total.
+// That total is a limit: a lesson is recorded when somebody gets to it, and never more than was agreed. On a public server every day has a limit too.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Lang, Style, Timing } from '../lib/class/types';
 import { cost, record } from '../pipeline/record.mjs';
 import { AiError, type Ai } from './ai';
+import type { Answered } from './doubt';
 import { LOCAL } from './http';
 import { running, start } from './jobs';
-import { hash, type TalkRow } from './store';
+import { Recent } from './limits';
+import { spoken } from './prompt';
+import { hash, lessonOf, type Store, type TalkRow } from './store';
 import { bare, wordsOf } from './talk';
 import type { Written } from './write';
 
 export type Voice =
   /** There is no voice on this server, or it has spoken enough for today. */
   | { state: 'off' }
-  /** Not recorded yet. credits: about what it would cost. note: why the last try did not work. */
-  | { state: 'none'; credits: number; note?: string }
+  /** Not recorded yet. may: what was agreed is enough for it. note: why the last try did not work. */
+  | { state: 'none'; may: boolean; note?: string }
   | { state: 'recording' }
   | { state: 'ready'; audio: string; time: Timing[] };
+/** The voice for all lessons of some docs: the one question, and its answer. */
+export type DocsVoice =
+  | { state: 'off' }
+  | { state: 'ask' | 'on'; lessons: number; /** The credits that all lessons take at most from now on. */ most: number; /** What was agreed in all, and what of it is used. */ agreed: number; used: number; /** What our account still has this month, if the key may know it. */ left?: number };
 
 const folder = (): string => join(process.env.ENGINE_DATA || join(process.cwd(), 'data'), 'voice');
 /** Credits that may be used in a day. While we build, whoever clicks is the one who pays. */
 const LIMIT = LOCAL ? Infinity : Number(process.env.VOICE_PER_DAY || 0);
-const place = globalThis as { docsVoice?: { day: string; paid: number; notes: Map<string, string> } };
-const today = (): NonNullable<typeof place.docsVoice> => {
-  const day = new Date().toISOString().slice(0, 10);
-  return place.docsVoice?.day === day ? place.docsVoice : (place.docsVoice = { day, paid: 0, notes: new Map() });
-};
+const place = globalThis as { docsNotes?: Recent<string>; docsCredits?: { at: number; left?: number } };
+/** Why the last try of a recording did not work. */
+const notes = (place.docsNotes ??= new Recent<string>(500));
+const PAID = 'voice credits';
 
-interface Script { style: Style; lang: Lang; steps: string[]; /** The same words in the same voice have the same name. */ name: string }
-export const scriptOf = (row: TalkRow): Script => {
-  const [style, lang, steps] = [row.style as Style, row.lang as Lang, (row.talk as Written).talk.steps.map((s) => s.say)];
-  return { style, lang, steps, name: hash(JSON.stringify([style, lang, steps])) };
-};
+interface Script { /** The docs it belongs to. */ doc?: string; style: Style; lang: Lang; steps: string[]; /** The same words in the same voice have the same name. */ name: string }
+export async function scriptOf(store: Store, row: TalkRow): Promise<Script> {
+  const [style, lang, talk] = [row.style as Style, row.lang as Lang, row.talk as Written & Partial<Answered>];
+  const steps = talk.talk.steps.map((s) => s.say);
+  const doc = talk.doc ?? (await store.lesson(lessonOf(row.lesson)))?.doc;
+  return { ...(doc ? { doc } : {}), style, lang, steps, name: hash(JSON.stringify([style, lang, steps])) };
+}
 const about = ({ style, lang, steps }: Script): number => cost({ style, lang, steps: steps.map((s) => ({ shown: s, read: s })) });
+const recorded = (s: Script): Promise<Timing[] | undefined> => readFile(join(folder(), `${s.name}.json`), 'utf8').then((t) => (JSON.parse(t) as { time: Timing[] }).time, () => undefined);
+const silent = async (store: Store, credits = 1): Promise<boolean> => !process.env.ELEVENLABS_API_KEY || (LIMIT < Infinity && (await store.counted(PAID)) + credits > LIMIT);
 
-export async function voiceOf(s: Script): Promise<Voice> {
-  try {
-    const { time } = JSON.parse(await readFile(join(folder(), `${s.name}.json`), 'utf8')) as { time: Timing[] };
-    return { state: 'ready', audio: `/api/voice/${s.name}.mp3`, time };
-  } catch {
-    // Not recorded yet.
-  }
+export async function voiceOf(store: Store, s: Script): Promise<Voice> {
+  const time = await recorded(s);
+  if (time) return { state: 'ready', audio: `/api/voice/${s.name}.mp3`, time };
   if (running(`voice ${s.name}`)) return { state: 'recording' };
   const credits = about(s);
-  const { paid, notes } = today();
-  if (!process.env.ELEVENLABS_API_KEY || paid + credits > LIMIT) return { state: 'off' };
+  if (await silent(store, credits)) return { state: 'off' };
   const note = notes.get(s.name);
-  return { state: 'none', credits, ...(note ? { note } : {}) };
+  const agreed = s.doc ? await store.voice(s.doc) : undefined;
+  return { state: 'none', may: !!agreed && agreed.used + credits <= agreed.most, ...(note ? { note } : {}) };
 }
-/** Records it. Give it an AI for Hinglish: the voice reads Hindi words better in their own letters. */
-export function speak(s: Script, ai: () => Ai): Promise<unknown> {
+
+/** Credits for one spoken word, measured over our lessons: the voice also gets notes on how to say it, and they count. */
+const WORD: Record<Lang, number> = { en: 2.7, hi: 2.25 };
+/** What a voice for all lessons takes at most. Written lessons are counted exactly, recorded ones cost nothing more, all others are estimated. */
+export async function docsVoice(store: Store, doc: string, style: Style, lang: Lang): Promise<DocsVoice> {
+  if (await silent(store)) return { state: 'off' };
+  const [lessons, written, agreed, left] = await Promise.all([store.lessons(doc), store.written(doc), store.voice(doc), credits()]);
+  const ready = new Set(written.filter((w) => w.style === style && w.lang === lang).map((w) => w.lesson));
+  let sum = 0;
+  for (const l of lessons) {
+    const row = ready.has(l.id) ? await store.talk(l.id, lang, style) : undefined;
+    const script = row && (await scriptOf(store, row));
+    if (!script) sum += spoken(l.words) * WORD[lang];
+    else if (!(await recorded(script))) sum += about(script);
+  }
+  // A tenth more is for questions, and because nobody knows the exact length of a lesson before it is written.
+  sum *= 1.1;
+  const round = sum < 5000 ? 100 : sum < 20000 ? 500 : 1000;
+  const most = Math.ceil(sum / round) * round;
+  return { state: agreed || !most ? 'on' : 'ask', lessons: lessons.length, most, agreed: agreed?.most ?? 0, used: agreed?.used ?? 0, ...(left === undefined ? {} : { left }) };
+}
+/** Somebody says yes to so many credits for the rest of the docs, but never to more than they can take. With 0 nothing new is recorded. */
+export async function agree(store: Store, doc: string, style: Style, lang: Lang, most: number): Promise<DocsVoice> {
+  const now = await docsVoice(store, doc, style, lang);
+  if (now.state === 'off') return now;
+  await store.agreeVoice(doc, now.used + Math.max(0, Math.min(Math.floor(most), now.most)));
+  return docsVoice(store, doc, style, lang);
+}
+/** The credits that are left this month. Only a key with the right to read the user knows that, and only we may see it. */
+async function credits(): Promise<number | undefined> {
+  if (!LOCAL) return undefined;
+  if (Date.now() - (place.docsCredits?.at ?? 0) > 60_000) {
+    const plan = await fetch('https://api.elevenlabs.io/v1/user/subscription', { headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY ?? '' }, cache: 'no-store', signal: AbortSignal.timeout(2500) })
+      .then((r) => (r.ok ? (r.json() as Promise<{ character_count: number; character_limit: number }>) : undefined), () => undefined);
+    place.docsCredits = { at: Date.now(), ...(plan ? { left: Math.max(0, plan.character_limit - plan.character_count) } : {}) };
+  }
+  return place.docsCredits?.left;
+}
+
+/** Records a lesson that has just been written, if its docs have a voice. */
+export async function follow(store: Store, row: TalkRow, ai: Ai): Promise<void> {
+  if (row.state !== 'ready') return;
+  const script = await scriptOf(store, row);
+  const voice = await voiceOf(store, script);
+  if (voice.state === 'none' && voice.may && !voice.note) await speak(store, script, () => ai);
+}
+/** Records it, if what was agreed is enough. Give it an AI for Hinglish: the voice reads Hindi words better in their own letters. */
+export function speak(store: Store, s: Script, ai: () => Ai): Promise<unknown> {
   return start(`voice ${s.name}`, async () => {
-    const day = today();
-    day.notes.delete(s.name);
+    const planned = about(s);
+    if (!s.doc || !(await store.takeVoice(s.doc, planned))) return;
+    let paid = 0;
+    notes.set(s.name, '');
+    await store.count(PAID, planned);
     try {
       const read = s.lang === 'hi' ? await devanagari(ai(), s.steps) : s.steps;
-      const { mp3, time, paid } = await record({ style: s.style, lang: s.lang, steps: s.steps.map((shown, i) => ({ shown, read: read[i]! })) });
-      day.paid += paid;
+      const got = await record({ style: s.style, lang: s.lang, steps: s.steps.map((shown, i) => ({ shown, read: read[i]! })) });
+      paid = got.paid;
       await mkdir(folder(), { recursive: true });
-      await writeFile(join(folder(), `${s.name}.mp3`), mp3);
+      await writeFile(join(folder(), `${s.name}.mp3`), got.mp3);
       // Written last: as long as it is not there, the recording is not finished.
-      await writeFile(join(folder(), `${s.name}.json`), JSON.stringify({ time, paid, read }));
+      await writeFile(join(folder(), `${s.name}.json`), JSON.stringify({ time: got.time, paid, read }));
     } catch (e) {
       if (!(e instanceof AiError)) console.error('[engine] voice', s.name, e);
-      day.notes.set(s.name, e instanceof AiError ? e.message : 'The recording did not work.');
+      notes.set(s.name, e instanceof AiError ? e.message : /quota|credit|payment/i.test(String(e)) ? 'The voice account has no credits left.' : 'The recording did not work.');
+    } finally {
+      // What it really took. The plan is only close to it.
+      await store.takeVoice(s.doc, paid - planned);
+      await store.count(PAID, paid - planned);
     }
   });
 }

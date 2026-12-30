@@ -2,31 +2,49 @@
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import type { Lang, Style, Timing } from '@/lib/class/types';
-import { call, note, saveNote, useLive, type Course, type CourseChapter, type CourseLesson, type DocsText as Text, type DoubtState, type TalkState, type Trouble, type Voice } from '@/lib/course';
+import { call, note, saveNote, useLive, type Course, type CourseChapter, type CourseLesson, type DocsText as Text, type DocsVoice, type DoubtState, type TalkState, type Trouble, type Voice } from '@/lib/course';
 import { AiKey, chooseAi } from './AiKey';
 import { DocsText } from './DocsText';
 import { LinkBox } from './LinkBox';
 import { Face, FullButton, PickLang, PickStyle, Player, Stage } from './Player';
 import { Rough, box } from './Rough';
 import { Sprite } from './Sprite';
+import { askVoice, VoiceAsk } from './VoiceAsk';
 
 /** Titles come from the docs, where code stands in `marks`. */
 const bare = (title: string): string => title.replace(/`/g, '');
 interface Now extends CourseLesson { chapter: CourseChapter; nr: number }
 interface How { style: Style; lang: Lang }
 
+/** The style and the language: from the address, or as the person had them the last time. */
+function useHow(): How {
+  const params = useSearchParams();
+  const usual = note<How>('how', { style: 'story', lang: 'en' });
+  return { style: params.has('style') ? (params.get('style') === 'problem' ? 'problem' : 'story') : usual.style, lang: params.has('lang') ? (params.get('lang') === 'hi' ? 'hi' : 'en') : usual.lang };
+}
+
 /** Docs as a course: on the left the lessons, on the board the lesson itself, below it the docs word for word. */
 export function Classroom({ id }: { id: string }) {
   const { now: course, trouble } = useLive<Course>(`/api/docs/${id}`, (c) => c.state === 'reading');
+  const { style, lang } = useHow();
+  const voicePath = `/api/docs/${id}/voice?style=${style}&lang=${lang}`;
+  const { now, again } = useLive<DocsVoice>(course?.state === 'ready' ? voicePath : undefined, () => false);
+  // The last answer stays while the one for another style is on its way.
+  const [last, setLast] = useState<DocsVoice>();
+  useEffect(() => {
+    if (now) setLast(now);
+  }, [now]);
+  const price = now ?? last;
   return (
     <>
       <header className="nav">
         <a className="nav__brand" href="/">Docs Made Easy</a>
         {course && <a className="nav__docs" {...(/^https?:/.test(course.url) ? { href: course.url, target: '_blank', rel: 'noreferrer' } : {})}>{course.title}</a>}
+        {course && price && price.state !== 'off' && <VoiceAsk course={course} price={price} agree={async (most) => again(await call<DocsVoice>(voicePath, { json: { most } }))} look={again} />}
         <AiKey />
       </header>
       <main id="main" className="room">
-        {course?.state === 'ready' ? <Lessons course={course} />
+        {course?.state === 'ready' ? <Lessons course={course} agreed={price && price.state !== 'off' ? price.agreed : 0} />
           : trouble || course?.state === 'failed' || course?.state === 'stopped' ? <Lost why={trouble?.message ?? course?.note ?? 'The reading stopped in the middle. Give us the link once more.'} />
             : course && <Reading course={course} />}
       </main>
@@ -60,13 +78,11 @@ export function Reading({ course }: { course?: Course }) {
   );
 }
 
-function Lessons({ course }: { course: Course }) {
+function Lessons({ course, agreed }: { course: Course; agreed: number }) {
   const params = useSearchParams();
+  const { style, lang } = useHow();
   const all = useMemo(() => course.chapters!.flatMap((c) => c.lessons.map((l, i): Now => ({ ...l, chapter: c, nr: i + 1 }))), [course]);
   const lesson = all.find((l) => l.id === (params.get('lesson') ?? note(`last ${course.id}`, ''))) ?? all.find((l) => l.kind !== 'aside') ?? all[0]!;
-  const usual = note<How>('how', { style: 'story', lang: 'en' });
-  const style: Style = params.has('style') ? (params.get('style') === 'problem' ? 'problem' : 'story') : usual.style;
-  const lang: Lang = params.has('lang') ? (params.get('lang') === 'hi' ? 'hi' : 'en') : usual.lang;
   const path = (l: string, s = style, g = lang): string => `/api/lessons/${l}/talk?style=${s}&lang=${g}`;
 
   const { now: talk, trouble, again } = useLive<TalkState>(path(lesson.id), (t) => t.state === 'writing');
@@ -105,6 +121,11 @@ function Lessons({ course }: { course: Course }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [talk?.state, lesson.id, style, lang]);
 
+  // Whoever wants a voice wants to hear it.
+  useEffect(() => {
+    if (agreed) sound.current = true;
+  }, [agreed]);
+
   const onSeen = (share: number): void => {
     if (share === 1) {
       setOver(path(lesson.id));
@@ -114,15 +135,16 @@ function Lessons({ course }: { course: Course }) {
         return now;
       });
     }
-    // The next lesson is written while this one is watched, so nobody waits.
-    if (share < 0.4 || !next || next.ready.includes(`${style}-${lang}`) || ahead.current === path(next.id)) return;
+    // The next lesson is written while this one is watched, and its voice recorded, so nobody waits.
+    if (share < 0.4 || !next || ahead.current === path(next.id)) return;
     ahead.current = path(next.id);
-    call(`${path(next.id)}&ahead=1`, { ai: true }).catch(() => undefined);
+    const there = next.ready.includes(`${style}-${lang}`);
+    if (!there || agreed) call(there ? voiceOf(next.id, { style, lang }) : `${path(next.id)}&ahead=1`, { ai: true }).catch(() => undefined);
   };
 
   const wrong = refused?.path === path(lesson.id) ? refused.trouble : trouble;
   const ready = talk?.state === 'ready' ? talk.talk : undefined;
-  const voice = useVoice(lesson.id, { style, lang }, !!ready, sound);
+  const voice = useVoice(lesson.id, { style, lang }, !!ready, agreed, sound);
   const top = (
     <>
       <div className="player__title"><b>{bare(lesson.chapter.title)}</b><span>Lesson {lesson.nr} of {lesson.chapter.lessons.length}</span></div>
@@ -138,16 +160,16 @@ function Lessons({ course }: { course: Course }) {
         <PickStyle style={style} pick={(s) => go({ style: s })} />
       </div>
       <Stage>
-        {ready
+        {ready && !voice.wait
           ? <Player key={`${path(lesson.id)} ${voice.key}`} lesson={ready.lesson} time={ready.time} {...voice.sound} lang={lang} title={ready.title} keepSound={sound} top={top} side={list} jump={jump} onSeen={onSeen} />
-          : <Waiting style={style} top={top} side={list} {...(talk ? { talk } : {})} {...(wrong ? { wrong } : {})} asked={asking === path(lesson.id)} words={lesson.words} write={() => void write()} />}
+          : <Waiting style={style} top={top} side={list} {...(talk ? { talk } : {})} {...(wrong ? { wrong } : {})} asked={asking === path(lesson.id)} words={lesson.words} write={() => void write()} {...(ready && voice.wait ? { silent: voice.wait } : {})} />}
       </Stage>
       <details className="room__lessons"><summary>All lessons</summary>{list}</details>
       <div className="room__after">
         {ready?.talk.question ? <Think key={path(lesson.id)} {...ready.talk.question} /> : <span />}
         {next && <button type="button" className={`btn room__next ${over === path(lesson.id) ? 'is-now' : ''}`} onClick={() => go({ lesson: next.id })}>Next: {bare(next.title)}</button>}
       </div>
-      <Doubts key={lesson.id} course={course} lesson={lesson} style={style} lang={lang} sound={sound} />
+      <Doubts key={lesson.id} course={course} lesson={lesson} style={style} lang={lang} sound={sound} agreed={agreed} />
       <section className="room__docs">
         <div className="room__docshead">
           <h2 className="display">What the docs say</h2>
@@ -160,26 +182,45 @@ function Lessons({ course }: { course: Course }) {
   );
 }
 
-/** The recorded voice of a lesson: its sound and times for the player, or a button that says what the recording costs. */
-function useVoice(id: string, { style, lang }: How, on: boolean, sound: RefObject<boolean>): { key: string; sound?: { audio: string; time: Timing[] }; button?: ReactNode } {
-  const path = `/api/lessons/${id}/voice?style=${style}&lang=${lang}`;
-  const { now, again } = useLive<Voice>(on ? path : undefined, (v) => v.state === 'recording');
+const voiceOf = (id: string, { style, lang }: How): string => `/api/lessons/${id}/voice?style=${style}&lang=${lang}`;
+/**
+ * The recorded voice of a lesson. If somebody has agreed to a voice for these docs, it is recorded by itself.
+ * wait: the lesson waits for it. Calling it starts the lesson in silence. sound: for the player.
+ */
+function useVoice(id: string, how: How, on: boolean, agreed: number, sound: RefObject<boolean>): { key: string; wait?: () => void; sound?: { audio: string; time: Timing[] }; button?: ReactNode } {
+  // The number is only there to ask again when somebody has agreed.
+  const path = `${voiceOf(id, how)}&agreed=${agreed}`;
+  const { now, trouble, again } = useLive<Voice>(on ? path : undefined, (v) => v.state === 'recording');
   const [refused, setRefused] = useState<{ path: string; why: string }>();
+  const [silent, setSilent] = useState('');
+  const tried = useRef('');
   const record = async (): Promise<void> => {
     setRefused(undefined);
     try {
       again(await call<Voice>(path, { ai: true }));
-      // Whoever asks for a voice wants to hear it.
       sound.current = true;
     } catch (e) {
       setRefused({ path, why: (e as Trouble).message });
     }
   };
-  if (now?.state === 'ready') return { key: now.audio, sound: { audio: now.audio, time: now.time } };
-  if (now?.state === 'recording') return { key: '', button: <span className="player__sound is-on" role="status">Recording the voice</span> };
+  const why = refused?.path === path ? refused.why : now?.state === 'none' ? now.note : undefined;
+  const next = now?.state === 'none' && now.may && !why;
+  useEffect(() => {
+    if (!next || tried.current === path) return;
+    tried.current = path;
+    void record();
+    // Once for every lesson. What went wrong is tried again with a click.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [next, path]);
+
+  const quiet = silent === path;
+  if (now?.state === 'ready' && !quiet) return { key: now.audio, sound: { audio: now.audio, time: now.time } };
+  if (now?.state === 'ready') return { key: '', button: <button type="button" className="player__sound" onClick={() => { sound.current = true; setSilent(''); }}>Play it with the voice</button> };
+  if (now?.state === 'recording' || next) return { key: '', ...(quiet ? {} : { wait: () => setSilent(path) }), button: <span className="player__sound is-on" role="status">Recording the voice</span> };
+  // For a moment nobody knows whether there is a voice. Whoever wants one waits for the answer.
+  if (!now && !trouble) return { key: '', ...(agreed && on ? { wait: () => setSilent(path) } : {}) };
   if (now?.state !== 'none') return { key: '' };
-  const why = refused?.path === path ? refused.why : now.note;
-  return { key: '', button: <button type="button" className="player__sound" onClick={() => void record()}>{why ? `${why} Try again` : 'Record the voice'}<small>{now.credits ? `about ${now.credits} credits` : 'free'}</small></button> };
+  return { key: '', button: why ? <button type="button" className="player__sound" onClick={() => void record()}>{why} Try again</button> : <button type="button" className="player__sound" onClick={() => askVoice(true)}>Add a voice</button> };
 }
 
 /** The lessons of a chapter, or all chapters. */
@@ -209,7 +250,7 @@ function Chapters({ course, now, seen, open }: { course: Course; now: Now; seen:
 }
 
 /** The empty board: before a lesson is written, and while it is. */
-function Waiting({ style, top, side, talk, wrong, asked, words, write }: { style: Style; top: ReactNode; side: ReactNode; talk?: TalkState; wrong?: Trouble; asked: boolean; words: number; write: () => void }) {
+function Waiting({ style, top, side, talk, wrong, asked, words, write, silent }: { style: Style; top: ReactNode; side: ReactNode; talk?: TalkState; wrong?: Trouble; asked: boolean; words: number; write: () => void; /** The lesson is written and only its voice is missing. This starts it without. */ silent?: () => void }) {
   const bad = asked ? undefined : wrong?.message ?? (talk?.state === 'failed' ? talk.note ?? 'The lesson could not be written.' : undefined);
   const busy = !bad && (talk?.state === 'writing' || asked);
   return (
@@ -221,6 +262,12 @@ function Waiting({ style, top, side, talk, wrong, asked, words, write }: { style
           <>
             <p className="wait__title">{bad}</p>
             <button type="button" className="btn btn--sun" onClick={wrong?.kind === 'key' ? chooseAi : write}>{wrong?.kind === 'key' ? 'Choose an AI' : 'Try again'}</button>
+          </>
+        ) : silent && talk?.state === 'ready' ? (
+          <>
+            <p className="wait__title">Recording the voice</p>
+            <ol>{talk.talk.lesson.steps.map((s, i) => <li key={`${i} ${s.name}`}>{s.name}</li>)}<li className="wait__now" /></ol>
+            <button type="button" className="btn btn--small btn--plain" onClick={silent}>Start without it</button>
           </>
         ) : busy ? (
           <>
@@ -235,7 +282,7 @@ function Waiting({ style, top, side, talk, wrong, asked, words, write }: { style
         ) : null}
       </div>
       <FullButton />
-      <div className="player__bar"><p className="player__say">{bad ? '' : busy ? `Reading ${words} words of the docs and planning what to draw. The first time takes a moment, after that it is saved.` : `${words} words of docs become a lesson of about a minute.`}</p></div>
+      <div className="player__bar"><p className="player__say">{bad ? '' : silent ? 'The voice is recorded once. The next time this lesson starts right away.' : busy ? `Reading ${words} words of the docs and planning what to draw. The first time takes a moment, after that it is saved.` : `${words} words of docs become a lesson of about a minute.`}</p></div>
     </div>
   );
 }
@@ -252,7 +299,7 @@ function Think({ ask, answer }: { ask: string; answer: string }) {
 }
 
 interface Asked extends How { nr: number; question: string; /** Not there yet: the question is on its way. */ id?: string; /** Asked at an earlier visit. It opens with a click. */ old?: boolean }
-function Doubts({ course, lesson, style, lang, sound }: How & { course: Course; lesson: Now; sound: RefObject<boolean> }) {
+function Doubts({ course, lesson, style, lang, sound, agreed }: How & { course: Course; lesson: Now; sound: RefObject<boolean>; agreed: number }) {
   const place = `asked ${lesson.id}`;
   const [asked, setAsked] = useState<Asked[]>(() => note<Asked[]>(place, []).map((a, i) => ({ ...a, nr: -i, old: true })));
   const [trouble, setTrouble] = useState<Trouble>();
@@ -291,19 +338,19 @@ function Doubts({ course, lesson, style, lang, sound }: How & { course: Course; 
         <p className="link__note" role="status">{trouble ? <>{trouble.message} {trouble.kind === 'key' && <button type="button" className="textlink" onClick={chooseAi}>Choose an AI</button>}</> : 'The answer comes from these docs, on the board.'}</p>
       </form>
       {asked.map(({ id, old, ...a }) => old ? <button key={a.nr} type="button" className="doubt__old" onClick={() => setAsked((was) => was.map((x) => (x.nr === a.nr ? { ...x, old: false } : x)))}>{a.question}</button>
-        : id ? <Doubt key={a.nr} {...a} id={id} sound={sound} /> : <article key={a.nr} className="doubt"><h3>{a.question}</h3><Looking /></article>)}
+        : id ? <Doubt key={a.nr} {...a} id={id} sound={sound} agreed={agreed} /> : <article key={a.nr} className="doubt"><h3>{a.question}</h3><Looking /></article>)}
     </section>
   );
 }
-const Looking = () => <p className="doubt__wait" role="status">Looking it up in the docs</p>;
-function Doubt({ id, question, style, lang, sound }: How & { id: string; question: string; sound: RefObject<boolean> }) {
+const Looking = ({ what = 'Looking it up in the docs' }: { what?: string }) => <p className="doubt__wait" role="status">{what}</p>;
+function Doubt({ id, question, style, lang, sound, agreed }: How & { id: string; question: string; sound: RefObject<boolean>; agreed: number }) {
   const { now, trouble } = useLive<DoubtState>(`/api/doubts/${id}?style=${style}&lang=${lang}`, (d) => d.state === 'writing');
   const bad = trouble?.message ?? (now?.state === 'failed' ? now.note ?? 'No answer this time.' : undefined);
-  const voice = useVoice(id, { style, lang }, now?.state === 'ready', sound);
+  const voice = useVoice(id, { style, lang }, now?.state === 'ready', agreed, sound);
   return (
     <article className="doubt">
       <h3>{question}</h3>
-      {now?.state === 'ready' ? (
+      {now?.state === 'ready' && voice.wait ? <Looking what="Recording the voice" /> : now?.state === 'ready' ? (
         <>
           <Stage><Player key={voice.key} lesson={now.talk.lesson} time={now.talk.time} {...voice.sound} lang={lang} title={question} keepSound={sound} top={<><div className="player__title"><b>{now.talk.title}</b></div>{voice.button}</>} /></Stage>
           {now.talk.sources.length > 0 && <p className="doubt__from">In the docs: {now.talk.sources.map((s) => (/^https?:/.test(s.url) ? <a key={s.url} href={s.url} target="_blank" rel="noreferrer">{bare(s.title)}</a> : <span key={s.url}>{bare(s.title)}</span>))}</p>}
