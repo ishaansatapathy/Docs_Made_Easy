@@ -1,0 +1,17 @@
+node_modules
+.next
+.env
+.env.*
+!.env.example
+art/raw
+*.tsbuildinfo
+next-env.d.ts
+
+# Voice recordings and permissions are private.
+/voices
+/*.mp3
+/*.wav
+/public/lesson/*.mp3
+# Drafts, and photos that are only needed to draw the figures.
+/art/old-lessons
+/art/refs
