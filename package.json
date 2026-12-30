@@ -1,0 +1,39 @@
+{
+  "name": "docs-made-easy",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 5180",
+    "build": "next build",
+    "start": "next start -p 5180",
+    "typecheck": "tsc --noEmit",
+    "art": "node --env-file=.env pipeline/images.mjs",
+    "frames": "node pipeline/frames.mjs",
+    "voice": "node --env-file=.env pipeline/voice.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
+    "@fontsource-variable/shantell-sans": "^6.0.1",
+    "@fontsource/comic-mono": "^6.0.1",
+    "@fontsource/kalam": "^6.0.0",
+    "gsap": "^3.15.1",
+    "lenis": "^1.3.32",
+    "marked": "^18.4.5",
+    "next": "^16.5.3",
+    "parse5": "^8.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "roughjs": "^4.6.6",
+    "undici": "^7.30.5",
+    "unpdf": "^3.1.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2"
+  }
+}
