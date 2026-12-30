@@ -21,6 +21,24 @@ Reading docs takes no AI. Lessons, voices and answers cost money, so each is mad
 
 `npm run docs -- --stats` shows how much of it was there already, and which lessons are opened most.
 
+## People
+
+Nobody has to sign in. Whoever does finds their docs, their questions and how far they are on every device.
+
+- **Signing in** (`login`, `app/api/auth`): with Google or Claude, both by OpenID Connect with PKCE. The signature, the receiver, the time and the nonce of their note are checked. We never see a password. Claude tells us who somebody is, but it does not let us use their Claude plan: lessons still need a key.
+- **One person, many logins** (`accounts`): another company leads to the same account only if it makes sure that the address is theirs. An address that was given to somebody else does not open the old account.
+- **A visit** is a secret in a cookie that no script can read. The database only holds its fingerprint.
+- **Before signing in** everything stands in the browser, under a number that it has made up. At the first login it moves into the account (`lib/me`).
+- **Files** are only for those who uploaded them (`docFor`, `lessonFor` in `http`). For all others they are not there. When the last owner deletes theirs, the file goes with everything made from it.
+- **Voice credits** on the public site: only the people in `OWNER_EMAILS` may agree to them.
+
+To switch it on, make these two and put their numbers into `.env`:
+
+1. Google: https://console.cloud.google.com/auth/clients, a client of the type "Web application". Redirect address: `<our address>/api/auth/google/callback`
+2. Claude: https://platform.claude.com/customers/oauth-apps, "Sign in with Claude for individuals", a confidential client with a client secret. Redirect address: `<our address>/api/auth/claude/callback`. Until Anthropic has looked at the app, only its test users can sign in.
+
+On this computer our address is `http://localhost:5180`.
+
 ## Limits
 
 - `limits`: how much new work one visitor may start. Opening what is saved is always free. It trusts the last address in `x-forwarded-for`, so online there has to be a proxy in front.
@@ -32,6 +50,7 @@ Reading docs takes no AI. Lessons, voices and answers cost money, so each is mad
 - **An AI or the voice service is down or hangs**: no answer may take longer than 5 minutes. After 4 failures in a row nobody waits for it any more, and every 30 seconds one request tries again (`Breaker`). With `AI2_COMPANY` a second AI takes over. Saved lessons work without any AI.
 - **The server is stopped in the middle**: files get their name only when they are whole, so there is never half a recording. What was being written is asked for again.
 - **The disk is lost**: `ENGINE_BACKUP` names a folder that gets a copy every day, best on another disk. The last 7 days are kept. To go back, stop the server, put `docs-<day>.db` in the place of `data/docs.db`, delete `docs.db-wal` and `docs.db-shm`, and copy `voice/` back.
+- **We hear about it**: with `ALERT_URL` a Slack or Discord channel gets a message if there are 5 errors in 5 minutes, if the database does not answer, or if 80% of a daily limit are used (`alert`).
 - **Is it well?** `/api/health` says 200 or 503, and how much is running and waiting. An error on our side has a number, in the answer and in the log.
 
 ## How much one server carries
@@ -42,7 +61,7 @@ Measured on a laptop with 50 readers who ask without a break: 420 to 510 courses
 
 One server and one file are enough for the start. For more servers these parts have to change, and nothing else:
 
-1. `store`: Postgres instead of the file. All functions are async already, and everything that is counted is one single step.
+1. `store`: Postgres instead of the file. That is there: put `DATABASE_URL` into `.env` and run `npm run docs -- --move` once. The two databases differ in `db` only, and every test runs on both. A company like Neon makes the copies then, `ENGINE_BACKUP` only copies the recordings.
 2. `jobs`: a queue that all servers share. Today two servers could write the same lesson twice.
 3. `limits`: the buckets in Redis. Today every server counts alone.
 4. `data/voice`: a file storage with a CDN. The names never change their content, so they can be kept forever.
@@ -51,7 +70,10 @@ One server and one file are enough for the start. For more servers these parts h
 
 - `npm run docs -- --stats`: what was opened, written and saved in the last 30 days
 - `npm run docs -- <link or file> --map`: reads docs and shows the chapters and lessons
+- `npm run docs -- --give <email>`: puts all docs from the web into the history of this person, even before they have ever signed in
+- `npm run docs -- --move`: brings the database of this computer to the server that `DATABASE_URL` names
 - `npm test`: all tests, without internet and without AI
+- `npm run test:server`: the same on Postgres, which runs inside of the test
 
 ## Settings
 
@@ -61,4 +83,5 @@ They stand in `.env`, see `.env.example`. A person can always use their own AI k
 - `AI_KEY`, `AI_MODEL`: the key, and another model than the usual one of this company. With `google` and no `AI_KEY`, `GEMINI_API_KEY` is used.
 - `AI_PER_DAY`: how many lessons and answers our key writes on one day
 - `VOICE_PER_DAY`: how many voice credits may be spent on one day. Online nothing is recorded without it.
+- `SITE`: our own address online, like `https://example.com`. Logins come back there.
 - `ENGINE_DATA`: the folder for the database and the recordings, else `data/`

@@ -1,25 +1,48 @@
-// The engine from the command line: npm run docs -- <link or file>, or npm run docs -- --stats, or npm run docs -- --backup <folder>
+// The engine from the command line: npm run docs -- <link or file>, or one of these:
+//   --stats                       what the shared lessons save
+//   --backup <folder>             a copy of the database and the recordings
+//   --give <address> [docs ...]   puts docs into the history of the person with this email address, before they have ever signed in. Without docs: all from the web
+//   --move                        brings the file on this computer into the database that DATABASE_URL names
 import { existsSync, readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
 import { copy } from './backup';
 import { begin } from './ingest';
 import { coverage } from './map';
 import { Refused } from './net';
 import { stats } from './stats';
-import { store } from './store';
+import { home, server, Store, store } from './store';
 
 const [what, ...flags] = process.argv.slice(2);
 if (!what) throw new Error('Give a link or a file.');
+if (what === '--move') {
+  const [address, file] = [process.env.DATABASE_URL, join(home(), 'docs.db')];
+  if (!address) throw new Error('DATABASE_URL is missing in .env.');
+  if (!existsSync(file)) throw new Error('There is no database on this computer.');
+  const [from, to] = [new Store(file), server(address)];
+  const moved = await from.moveTo(to);
+  console.log(Object.entries(moved).filter(([, n]) => n).map(([table, n]) => `${table}: ${n}`).join('\n'));
+  await Promise.all([from.close(), to.close()]);
+  process.exit();
+}
 const db = store();
 if (what === '--stats') {
   console.log(await stats(db));
+  process.exit();
+}
+if (what === '--give') {
+  const [address, ...some] = flags;
+  if (!address || !/^\S+@\S+\.\S+$/.test(address)) throw new Error('Give an email address.');
+  const docs = (await db.docs()).filter((d) => (some.length ? some.includes(d.id) : /^https?:/.test(d.url)));
+  const { id } = await db.people.expect(address);
+  await db.people.note(id, docs.map((d) => ({ doc: d.id })), true);
+  console.log(`In the history now: ${(await db.people.history(id)).map((h) => h.title).join(', ')}.`);
   process.exit();
 }
 if (what === '--backup') {
   const folder = flags[0] ?? process.env.ENGINE_BACKUP;
   if (!folder) throw new Error('Give a folder for the copy.');
   const { file, voices } = await copy(db, folder);
-  console.log(`Saved to ${file}, with ${voices} new recordings.`);
+  console.log(`${file ? `Saved to ${file}` : 'The database makes its own copies'}, ${voices} new recordings are saved.`);
   process.exit();
 }
 const start = Date.now();
