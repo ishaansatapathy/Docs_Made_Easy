@@ -633,13 +633,32 @@ button.course__up::before { content: '←'; margin-right: 0.45rem; }
 .paper h2 { font: 800 1.5rem/1.2 var(--hand); letter-spacing: -0.02em; margin: 2.2rem 0 0.6rem; }
 .paper p + p { margin-top: 0.8rem; }
 
-/* Only their size may be changed. https://platform.claude.com/docs/en/manage-claude/oauth-apps/buttons */
-.claude-button { --claude-button-fill: #FFFFFF; --claude-button-fill-hover: #F5F4ED; --claude-button-text: #141413; --claude-button-border: #87867F; display: inline-flex; align-items: center; justify-content: center; gap: calc(10em / 14); box-sizing: border-box; min-height: calc(40em / 14); padding: calc(8em / 14) calc(12em / 14); border: 1px solid var(--claude-button-border); border-radius: calc(8em / 14); background: var(--claude-button-fill); font: 500 0.875rem/1.4286 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 1rem; letter-spacing: normal; text-transform: none; cursor: pointer; }
-.claude-button, .claude-button:link, .claude-button:visited, .claude-button:hover, .claude-button:focus, .claude-button:active { color: var(--claude-button-text); text-decoration: none; }
-.claude-button:hover { background: var(--claude-button-fill-hover); }
-.claude-button:focus-visible { outline: 2px solid var(--claude-button-text); outline-offset: 2px; box-shadow: 0 0 0 2px var(--claude-button-fill); }
-.claude-button svg { flex: none; width: calc(20em / 14); height: calc(20em / 14); }
-.claude-button path { fill: #D97757; stroke: none; }
+/* What docs cost: stacks of books on one shelf */
+.pricing { padding-block: clamp(6.5rem, 15vh, 9rem) 6rem; }
+.pricing .display { font-size: clamp(2.6rem, 6vw, 5.4rem); margin-bottom: 1rem; }
+.plans__state { min-height: 1.6em; margin-top: 1.4rem; font-weight: 600; }
+.plans__state b { display: inline-block; margin-left: 0.6rem; padding: 0.15em 0.6em; border-radius: 8px; background: var(--sun-soft); font-weight: 600; }
+.plans { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 1rem; margin-top: 0.4rem; }
+.plans li:not(.plans__shelf) { display: grid; justify-items: center; text-align: center; }
+.plans__books { position: relative; width: 100%; height: 222px; margin-bottom: 2.7rem; }
+.plans__shelf { position: absolute; inset: 220px 0 auto; height: 20px; }
+.plans h2 { font: 800 clamp(1.25rem, 1.8vw, 1.6rem)/1.15 var(--hand); letter-spacing: -0.02em; }
+.plans__price { font: 800 clamp(2.4rem, 4vw, 3.6rem)/1.1 var(--hand); letter-spacing: -0.03em; }
+.plans__each { margin-bottom: 1.1rem; color: var(--mute); }
+.plans .btn { min-width: 8.5rem; }
+.pricing__team { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; margin-top: clamp(3.5rem, 9vh, 6rem); padding: 1.6rem 1.8rem; border-radius: 20px; background: var(--sun-soft); }
+.pricing__team h2, .pricing__ask h2 { font: 800 1.5rem/1.2 var(--hand); letter-spacing: -0.02em; }
+.pricing__ask { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 40rem); gap: 1.8rem 3rem; margin-top: clamp(3rem, 8vh, 5rem); }
+@media (max-width: 760px) {
+  .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 3rem; }
+  .plans__books { margin-bottom: 1.4rem; border-bottom: 3px solid var(--ink); }
+  .plans li:nth-child(-n + 2) .plans__books { height: 84px; }
+  .plans__state b { margin-left: 0; }
+  .plans__shelf { display: none; }
+  .pricing__ask { grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
+  .pricing__ask p + h2 { margin-top: 1.4rem; }
+}
+
 /* https://developers.google.com/identity/branding-guidelines */
 .connect ol, .connect ul { display: grid; gap: 0.7rem; margin: 1rem 0; padding-left: 1.4rem; }
 .connect ol { list-style: decimal; }
