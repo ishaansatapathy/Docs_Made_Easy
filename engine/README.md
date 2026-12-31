@@ -36,6 +36,44 @@ To switch it on, make a client here and put its two numbers into `.env`: https:/
 
 On this computer our address is `http://localhost:5180`.
 
+## The connector
+
+With an own key the person pays a company for its API. With the connector their own app writes the lessons, and their plan there pays. `/learn/ai` tells people how.
+
+- **Claude**: the app, claude.ai and Claude Code, with every plan.
+- **ChatGPT and Codex**: the ChatGPT app on the computer, Codex in the editor and in the terminal, with every plan. chatgpt.com only with Business, Enterprise and Edu, or once OpenAI has taken us into its directory.
+- **It turns the work around.** We do not ask an AI, the AI asks us: `/mcp` is a server for the Model Context Protocol (`tools`). It has six tools: `open_docs`, `writing_rules`, `get_lesson`, `save_lesson`, `correct_lesson` and `wait_for_lesson`. Reading, cutting, checking and drawing stay here. What we send for one lesson is about 1,000 tokens, and once in a chat 2,000 for the rules.
+- **A click on the page reaches the app** (`wishes`). A website cannot start anything in somebody's app. So a click on a lesson, a style or a question puts a wish into the database, and the app takes it over the tool `wait_for_lesson`. The person writes "Write my lessons with Docs Made Easy" there once.
+- **Claude Code stays connected** as long as its window is open. It holds one call open for up to two hours, puts it into the background by itself and wakes up when it ends, so waiting uses nothing of the plan. A sign of life every 25 seconds keeps the line from being cut. After twelve hours without a wish it stops.
+- **All other apps** have to ask again every 45 seconds (`ENGINE_LISTEN`), because Codex gives up after 60. Every time costs a little, so they stop after ten minutes.
+- **The same check** as for every other lesson (`handIn` in `write`), with two corrections at most. Nobody can prove which AI has written it, so only this person gets it.
+- **A pass, not a password** (`passes`, `app/api/connect`): the person signs in here and says yes, then the app gets a pass for one hour and one to renew it. This is OAuth 2.1 with PKCE. The database only holds fingerprints. A pass that is used twice ends the whole connection.
+- **Only Claude, ChatGPT and apps on the own computer** get an answer (`appOf`). Whoever wants to let in another app adds its address there.
+- **On this computer** only programs that run here can reach it. Claude Code: `claude mcp add --scope user --transport http docs-made-easy http://localhost:5180/mcp`, then `/mcp` to sign in. Codex: `codex mcp add docs-made-easy --url http://localhost:5180/mcp`, then `codex mcp login docs-made-easy`. claude.ai and chatgpt.com need a public address with https, and `SITE` has to name it.
+
+## Selling docs
+
+One docs is free for everybody who signs in, more are bought: once, no subscription, no end date. The list stands in `lib/plans`.
+
+- **It is off** until `RAZORPAY_ID` and `RAZORPAY_SECRET` are in `.env`. Then nothing is counted, and everything is free.
+- **What counts** (`plans`): docs take a place when the first new lesson or answer from them is ready. What fails costs nothing. Watching what is written already needs no place. The connector counts the same way.
+- **Paying** (`pay`, `app/api/plans`): on a page of Razorpay, a Payment Link. None of their code runs on our pages, because the AI keys of the readers are there. We tell them the price, not who the person is.
+- **Nobody is believed.** Whoever comes back, and also the webhook, only makes us ask Razorpay how the payment stands. Asked twice, it counts once.
+- **Test keys** begin with `rzp_test_`. The page says so, and what was bought with them is worth nothing once the live keys are in. Razorpay allows 30 test links.
+- **The webhook** is for people who pay and never come back, and for refunds: `<our address>/api/plans/hook`, with the events `payment_link.paid` and `refund.processed`, and its secret in `RAZORPAY_HOOK`. It cannot reach this computer, here coming back is enough.
+- **A refund** is made in the dashboard of Razorpay. If all of the money goes back, the docs go too.
+- **A team** pays in any way we agree on: `npm run docs -- --places <email> <number>`.
+
+## Live
+
+Nobody asks "is it ready yet?" again and again. Whoever waits holds one line, and hears every change at once.
+
+- **From the page to us** (`live` in `http`, `useLive` in `lib/course`): lessons, answers, voices, docs that are being read, and what the connected app is doing. As long as something is not finished, the answer stays open, and every change goes out as one line of JSON.
+- **When our tools change** the open apps hear it: after a restart they connect again and ask for the tools by themselves, and `connector` in `tools` tells them when the dev server only loads the file again. Claude Code keeps the first instructions of a window, so every tool has to say in its own description when it is needed.
+- **Inside of the server** (`news`): whoever changes something says so with `tell`, and whoever waits for it looks again. News is only a nudge. What is true stands in the database, so nothing is lost if a nudge is.
+- **If a line ends**, because of a restart, a tunnel or too many lines, the page asks again by itself. A hidden page gives its line back.
+- **The next lesson is written while this one is watched**, from its second step on. Writing takes longer than watching, so this saves more time than any faster line.
+
 ## Limits
 
 - `limits`: how much new work one visitor may start. Opening what is saved is always free. It trusts the last address in `x-forwarded-for`, so online there has to be a proxy in front.
