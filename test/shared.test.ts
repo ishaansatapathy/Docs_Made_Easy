@@ -198,7 +198,7 @@ test('many lessons at once wait in line, and the same one is written once', asyn
 test('numbers are counted in one step, and the statistics know what was saved', async () => {
   const s = await open(join(folder, 'counts.db'));
   try {
-    assert.deepEqual(await Promise.all([s.count('our key'), s.count('our key'), s.count('our key', 3)]), [1, 2, 5]);
+    assert.deepEqual(await Promise.all([s.count('docs opened'), s.count('docs opened'), s.count('docs opened', 3)]), [1, 2, 5]);
     await s.count('voice credits', 350.4);
     await s.count('voice credits', -50);
     assert.equal(await s.counted('voice credits'), 300);

@@ -9,7 +9,7 @@ import { open } from './open';
 
 const folder = mkdtempSync(join(tmpdir(), 'reliable-'));
 Object.assign(process.env, { ENGINE_DATA: folder });
-const { ai, AiError, either, LONGEST } = await import('../engine/ai');
+const { ai, AiError, LONGEST } = await import('../engine/ai');
 const { copy } = await import('../engine/backup');
 const { courseOf } = await import('../engine/course');
 const { load, start } = await import('../engine/jobs');
@@ -55,14 +55,23 @@ test('an AI that never answers is given up, and does not hold its place forever'
     [LONGEST.net, globalThis.fetch] = [was, real];
   }
 });
-test('the second AI helps out, but only if the first one cannot', async () => {
-  const one = (kind?: 'busy' | 'key' | 'refused'): Ai => ({ company: 'openai', model: 'one', ask: async () => { if (kind) throw new AiError('no', kind); return { text: 'one', model: 'one', read: 1, wrote: 1 }; } });
-  const two: Ai = { ...one(), ask: async () => ({ text: 'two', model: 'two', read: 1, wrote: 1 }) };
-  const got = async (first: Ai): Promise<string> => (await either(first, two).ask(question)).text;
-  assert.deepEqual([await got(one()), await got(one('busy')), await got(one('key'))], ['one', 'two', 'two']);
-  await assert.rejects(got(one('refused')), AiError);
+test('a running server whose code has changed gets the new tables, and keeps its database', async () => {
+  const { store: the } = await import('../engine/store');
+  const place = globalThis as { docsStore?: unknown };
+  const was = place.docsStore;
+  Object.assign(process.env, { DATABASE_URL: 'postgres://nobody@127.0.0.1:1/none' });
+  try {
+    place.docsStore = { copies: true };
+    const now = the();
+    assert.equal(now.copies, true, 'still the file');
+    assert.equal(the(), now, 'only once');
+    assert.deepEqual(await now.people.plans.room('p:nobody', true), { used: 0, total: 1, open: false });
+    await now.close();
+  } finally {
+    delete process.env.DATABASE_URL;
+    place.docsStore = was;
+  }
 });
-
 test('a course is worked out once for all who open it, and again when the docs have changed', async () => {
   const doc = { id: 'k', url: 'https://example.com/docs', title: 'Kettle', from: 'menu', state: 'ready' as const, total: 1, done: 1, checked: 1000 };
   const lesson = (id: string, chapter: number) => ({ id, doc: 'k', chapter, nr: 1, title: id, page: 'p', kind: 'idea' as const, words: 9, hash: hash(id), refs: [], part: 1, parts: 1 });
@@ -126,8 +135,9 @@ test('we hear about trouble once, and again only after some hours', async () => 
   await s.count('error', 6, 'GET /api/docs');
   assert.match((await look(s, was, now + 1000)).join(), /^6 errors .* GET \/api\/docs/);
   assert.deepEqual(await look(s, was, now + 2000), [], 'no new ones');
-  await s.count('our key', 81);
-  assert.match((await look(s, was, now + 3000)).join(), /^81 of 100 lessons/);
+  process.env.VOICE_PER_DAY = '100';
+  await s.count('voice credits', 81);
+  assert.match((await look(s, was, now + 3000)).join(), /^81 of 100 voice credits/);
   assert.deepEqual(await look(s, was, now + 4000), []);
   await s.close();
   assert.match((await look(s, was, now + 5000)).join(), /database does not answer/);

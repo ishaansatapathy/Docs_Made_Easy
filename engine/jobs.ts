@@ -1,5 +1,6 @@
 // Work that takes longer than one request: who is working on what right now. It lives in the memory of this server.
 import { AiError } from './ai';
+import { tell } from './news';
 import type { Progress } from './write';
 
 interface Job { progress: Progress; done: Promise<unknown> }
@@ -30,7 +31,10 @@ export function start(key: string, work: (say: (p: Progress) => void) => Promise
     if (lane.running < LANES[name]) lane.running++;
     else await new Promise<void>((go) => lane.waiting.push(go));
     try {
-      return await work((p) => void (job.progress = p));
+      return await work((p) => {
+        job.progress = p;
+        tell(key);
+      });
     } finally {
       // The next one takes the place, or it is free.
       const next = lane.waiting.shift();
@@ -38,6 +42,9 @@ export function start(key: string, work: (say: (p: Progress) => void) => Promise
       else lane.running--;
     }
   };
-  job.done = run().finally(() => jobs.delete(key));
+  job.done = run().finally(() => {
+    jobs.delete(key);
+    tell(key);
+  });
   return job.done;
 }

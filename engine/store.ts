@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Accounts, ACCOUNTS } from './accounts';
 import { connect, FileDb, put, ServerDb, type Db, type Lines, type Step, type Value } from './db';
+import { tell } from './news';
 import { plain, type Section } from './types';
 
 export type State = 'reading' | 'ready' | 'failed';
@@ -54,13 +55,15 @@ const NONE: Step[] = [];
 /** All tables but the search, each with what makes a row the only one of its kind. */
 const KEYS: Record<string, string[]> = {
   docs: ['id'], pages: ['doc', 'url'], sections: ['id'], chapters: ['doc', 'nr'], lessons: ['id'], talks: ['lesson', 'lang', 'style'], links: ['link'], noise: ['doc'], counts: ['day', 'what', 'name'], voices: ['doc'],
-  people: ['id'], logins: ['company', 'sub'], visits: ['id'], history: ['who', 'doc'], seen: ['who', 'lesson'], asked: ['who', 'id', 'lesson'], owners: ['doc', 'who'],
+  people: ['id'], logins: ['company', 'sub'], visits: ['id'], history: ['who', 'doc'], seen: ['who', 'lesson'], asked: ['who', 'id', 'lesson'], owners: ['doc', 'who'], passes: ['id'], places: ['who', 'doc'], payments: ['id'], wishes: ['who', 'id', 'style', 'lang'], helpers: ['who'],
 };
 
 export class Store {
   private db: Db;
   /** Who has an account, and what belongs to them. */
   readonly people: Accounts;
+  /** The tables that this store knows. */
+  readonly tables = TABLES;
   /** where: the name of a file, or a database that is open already. */
   constructor(where: string | Db) {
     this.db = typeof where === 'string' ? new FileDb(where, TABLES) : where;
@@ -115,10 +118,12 @@ export class Store {
   }
   async saveDoc(d: DocRow): Promise<void> {
     await this.save('docs', { id: d.id, url: d.url, title: d.title, origin: d.from, state: d.state, note: d.note, total: d.total, done: d.done, checked: d.checked }, ['id']);
+    tell(`docs ${d.id}`);
   }
   /** One more page is read. */
   async step(id: string): Promise<void> {
     await this.run('update docs set done = done + 1 where id = ?', id);
+    tell(`docs ${id}`);
   }
 
   /** The docs that a link leads to, if we have read them: somebody gave this link before, or it is one of their pages. */
@@ -265,12 +270,14 @@ const place = globalThis as { docsStore?: Store };
 export const home = (): string => process.env.ENGINE_DATA || join(process.cwd(), 'data');
 /** The one store of this program: on the server that DATABASE_URL names, else in a file. */
 export function store(): Store {
-  if (!place.docsStore) {
+  const old = place.docsStore;
+  // While we build, the code changes under a running server. If it knows new tables now, the old store would not have them. It stays with the same database: another DATABASE_URL counts from the next start.
+  if (old?.tables !== TABLES) {
     mkdirSync(home(), { recursive: true });
-    const address = process.env.DATABASE_URL;
-    place.docsStore = new Store(address ? server(address) : join(home(), 'docs.db'));
+    const address = old?.copies ? undefined : process.env.DATABASE_URL;
+    return (place.docsStore = new Store(address ? server(address) : join(home(), 'docs.db')));
   }
-  return place.docsStore;
+  return old;
 }
 export const server = (address: string): Db => connect(address, TABLES);
 /** The same on lines that are open already, for tests. */
