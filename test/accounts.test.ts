@@ -39,18 +39,12 @@ for (const kind of ['file', 'server'] as Kind[]) {
   });
   it('two companies lead to one account, but only if the address is proven', async () => {
     const one = await people.enter(google('cora'));
-    assert.equal((await people.enter({ company: 'claude', sub: 'c1', email: 'Cora@Gmail.com', proven: true })).id, one.id);
-    assert.deepEqual(await people.ways(one.id), ['claude', 'google']);
-    const thief = await people.enter({ company: 'claude', sub: 'c2', email: 'cora@gmail.com', proven: false });
+    assert.equal((await people.enter({ company: 'other', sub: 'c1', email: 'Cora@Gmail.com', proven: true })).id, one.id);
+    const thief = await people.enter({ company: 'other', sub: 'c2', email: 'cora@gmail.com', proven: false });
     assert.notEqual(thief.id, one.id);
     assert.equal(await people.proven(thief.id), undefined);
     const later = await people.enter(google('cora2', 'cora@gmail.com'));
     assert.notEqual(later.id, one.id, 'an address that was given to somebody else does not open the old account');
-  });
-  it('a second way is added to the person who asks for it, and never taken from another', async () => {
-    const [d, e] = [await people.enter(google('dora')), await people.enter(google('emil'))];
-    assert.equal((await people.enter({ company: 'claude', sub: 'd1', email: 'work@example.com', proven: true }, d.id)).id, d.id);
-    assert.equal((await people.enter({ company: 'claude', sub: 'd1', email: 'work@example.com', proven: true }, e.id)).id, d.id);
   });
   it('two windows at the same moment make one person', async () => {
     const all = await Promise.all([1, 2, 3, 4].map(() => people.enter(google('fred'))));

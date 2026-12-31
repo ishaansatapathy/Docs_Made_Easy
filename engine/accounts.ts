@@ -2,6 +2,9 @@
 // Whoever has not signed in is a number that their browser made up. When they sign in, everything under that number becomes theirs.
 import { createHash, randomBytes } from 'node:crypto';
 import { put, type Db, type Step, type Value } from './db';
+import { Passes, PASSES } from './passes';
+import { PLACES, Plans } from './plans';
+import { WISHES, Wishes } from './wishes';
 
 export const ACCOUNTS = `
 create table if not exists people (id text primary key, email text, name text not null, made bigint not null) without rowid;
@@ -17,7 +20,7 @@ create table if not exists asked (who text not null, id text not null, lesson te
 create index if not exists asked_doc on asked (who, doc);
 create table if not exists owners (doc text not null, who text not null, primary key (doc, who)) without rowid;
 create index if not exists owners_who on owners (who);
-`;
+${PASSES}${PLACES}${WISHES}`;
 
 export interface Person { id: string; name: string; email?: string }
 /** What a company says about somebody who signs in with it. */
@@ -36,17 +39,26 @@ const isTaken = (e: unknown): boolean => /unique|duplicate key/i.test((e as Erro
 
 export class Accounts {
   private db: Db;
+  /** The apps that may work for somebody. */
+  readonly passes: Passes;
+  /** How many docs they may have lessons made for. */
+  readonly plans: Plans;
+  /** What their app should write for them. */
+  readonly wishes: Wishes;
   constructor(db: Db) {
     this.db = db;
+    this.passes = new Passes(db);
+    this.plans = new Plans(db);
+    this.wishes = new Wishes(db);
   }
 
-  /** The person behind a login. A new one is made if nobody has it yet. to: somebody who is signed in already and adds one more way to sign in. */
-  async enter(login: Login, to?: string): Promise<Person> {
+  /** The person behind a login. A new one is made if nobody has it yet. */
+  async enter(login: Login): Promise<Person> {
     const known = await this.known(login);
     if (known) return known;
     const email = login.email?.trim().toLowerCase();
-    let who = to;
-    if (!who && email && login.proven) {
+    let who: string | undefined;
+    if (email && login.proven) {
       const [same] = await this.db.all<{ id: string; there: number }>('select p.id, (select count(*) from logins l where l.who = p.id and l.company = ?) as there from people p where p.email = ?', login.company, email);
       // The same address with another number at the same company: the address belongs to somebody else now.
       if (same && !Number(same.there)) who = same.id;
@@ -82,10 +94,6 @@ export class Accounts {
   /** The address that is surely theirs. */
   async proven(who: string): Promise<string | undefined> {
     return (await this.db.all<{ email: string | null }>('select email from people where id = ?', who))[0]?.email ?? undefined;
-  }
-  /** The ways in which somebody can sign in. */
-  async ways(who: string): Promise<string[]> {
-    return (await this.db.all<{ company: string }>('select distinct company from logins where who = ? order by company', who)).map((l) => l.company);
   }
   /** Makes room for somebody who has not signed in yet. It becomes theirs when they come with this address. Only for us, from the command line. */
   async expect(address: string): Promise<Person> {
@@ -162,14 +170,15 @@ export class Accounts {
   }
   /** Takes docs out of the history, with everything that somebody did in them. */
   async forget(who: string, doc: string): Promise<void> {
-    await this.db.whole(['history', 'seen', 'asked', 'owners'].map((t) => ({ sql: `delete from ${t} where who = ? and doc = ?`, values: [who, doc] })));
+    await this.db.whole(['history', 'seen', 'asked', 'owners', 'wishes'].map((t) => ({ sql: `delete from ${t} where who = ? and doc = ?`, values: [who, doc] })));
   }
 
-  /** Deletes a person and everything about them. Gives back the files that belong to nobody any more. */
+  /** Deletes a person and everything about them. Payments stay for the books, but nothing in them leads to the person. Gives back the files that belong to nobody any more. */
   async remove(who: string): Promise<string[]> {
     const alone = await this.alone(who);
     await this.db.whole([
-      ...['logins', 'visits', 'history', 'seen', 'asked', 'owners'].map((t) => ({ sql: `delete from ${t} where who = ?`, values: [who] })),
+      ...['logins', 'visits', 'passes', 'history', 'seen', 'asked', 'owners', 'places', 'wishes', 'helpers'].map((t) => ({ sql: `delete from ${t} where who = ?`, values: [who] })),
+      { sql: "update payments set who = '' where who = ?", values: [who] },
       { sql: 'delete from talks where substr(lesson, 1, ?) = ?', values: [who.length + 1, `${who}~`] },
       { sql: 'delete from people where id = ?', values: [who] },
     ]);
