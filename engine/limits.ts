@@ -65,6 +65,25 @@ export function take(who: string, work: Work, now = Date.now()): void {
   buckets.set(key, { left: left - 1, at: now });
 }
 
+/** Open lines cost memory. Whoever has too many of them gets one answer, and asks again later. */
+const LINES = { all: 5000, each: 60 };
+const open = ((globalThis as { docsOpen?: Map<string, number> }).docsOpen ??= new Map<string, number>());
+export const linesOpen = (): number => [...open.values()].reduce((a, b) => a + b, 0);
+/** Takes a line, if there is one left. Gives back what ends it. */
+export function line(who: string): (() => void) | undefined {
+  const mine = open.get(who) ?? 0;
+  if (mine >= LINES.each || linesOpen() >= LINES.all) return undefined;
+  open.set(who, mine + 1);
+  let on = true;
+  return () => {
+    if (!on) return;
+    on = false;
+    const left = open.get(who)! - 1;
+    if (left) open.set(who, left);
+    else open.delete(who);
+  };
+}
+
 /** Stops asking a service that is down. After some failures in a row everybody gets the answer "busy" at once, instead of waiting for the next failure. After the pause one request finds out whether it works again. */
 export class Breaker {
   private all = new Recent<{ fails: number; until: number }>(5000);

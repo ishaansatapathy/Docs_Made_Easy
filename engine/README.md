@@ -44,7 +44,7 @@ On this computer our address is `http://localhost:5180`.
 
 ## When something goes wrong
 
-- **An AI or the voice service is down or hangs**: no answer may take longer than 5 minutes. After 4 failures in a row nobody waits for it any more, and every 30 seconds one request tries again (`Breaker`). With `AI2_COMPANY` a second AI takes over. Saved lessons work without any AI.
+- **An AI or the voice service is down or hangs**: no answer may take longer than 5 minutes. After 4 failures in a row nobody waits for it any more, and every 30 seconds one request tries again (`Breaker`). Saved lessons work without any AI.
 - **The server is stopped in the middle**: files get their name only when they are whole, so there is never half a recording. What was being written is asked for again.
 - **The disk is lost**: `ENGINE_BACKUP` names a folder that gets a copy every day, best on another disk. The last 7 days are kept. To go back, stop the server, put `docs-<day>.db` in the place of `data/docs.db`, delete `docs.db-wal` and `docs.db-shm`, and copy `voice/` back.
 - **We hear about it**: with `ALERT_URL` a Slack or Discord channel gets a message if there are 5 errors in 5 minutes, if the database does not answer, or if 80% of a daily limit are used (`alert`).
@@ -52,7 +52,9 @@ On this computer our address is `http://localhost:5180`.
 
 ## How much one server carries
 
-Measured on a laptop with 50 readers who ask without a break: 420 to 510 courses, 490 lessons or 780 parts of a voice a second, the slowest 5% wait 0.14 seconds. The writing of new lessons is what is slow, and the AI decides how slow.
+Measured on a laptop with 1,000 people who are connected at the same time, each with a page and with their app: 476 MB of memory, 10% of one core while they wait, 9 milliseconds from a click to the app.
+
+With 50 readers who ask without a break: 420 to 510 courses, 490 lessons or 780 parts of a voice a second, the slowest 5% wait 0.14 seconds. The writing of new lessons is what is slow, and the AI decides how slow.
 
 ## More than one server
 
@@ -61,7 +63,17 @@ One server and one file are enough for the start. For more servers these parts h
 1. `store`: Postgres instead of the file. That is there: put `DATABASE_URL` into `.env` and run `npm run docs -- --move` once. The two databases differ in `db` only, and every test runs on both. A company like Neon makes the copies then, `ENGINE_BACKUP` only copies the recordings.
 2. `jobs`: a queue that all servers share. Today two servers could write the same lesson twice.
 3. `limits`: the buckets in Redis. Today every server counts alone.
-4. `data/voice`: a file storage with a CDN. The names never change their content, so they can be kept forever.
+4. `news`: a line between the servers, `LISTEN` and `NOTIFY` of Postgres. Until then a change on another server is noticed after 30 seconds at most.
+5. `data/voice`: a file storage with a CDN. The names never change their content, so they can be kept forever.
+
+## Why it is built like this
+
+- **One server, not many small services.** Reading, writing and drawing share the same data. Splitting them makes sense when one of them needs its own machines. The first will be the voice, because it needs a graphics card.
+- **A list in the database, not Kafka or RabbitMQ.** A new lesson takes a minute of an AI. Even a thousand of them an hour is nothing for Postgres.
+- **What was not used for the longest time is forgotten first (LRU), not what is used least (LFU).** The memory only holds plans of docs, which are made again in milliseconds. LFU helps when memory is short and the favourites never change.
+- **A bucket that fills up slowly (token bucket) limits new work, not reading.** Somebody may open 20 new lessons at once, then the pace of a learner is enough. Opening what is saved costs us nothing.
+- **Lines that stay open, not WebSockets.** News only goes from us to the page. Plain HTTP goes through every proxy, and needs no second protocol.
+- **No program of ours starts Claude or Codex in the background.** The rules of Anthropic do not allow a product to send its requests through the plans of its users. In the connector the person works in their own, unchanged app.
 
 ## Commands
 

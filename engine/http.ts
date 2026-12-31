@@ -7,7 +7,11 @@ import { DAYS } from './accounts';
 import { ai, AiError, isCompany, type Ai } from './ai';
 import { line, take, TooMuch, visitor, type Work } from './limits';
 import { Refused } from './net';
-import { hash, store, type DocRow, type LessonRow } from './store';
+import { Ear, LOOK } from './news';
+import { roomOf, selling, testing } from './pay';
+import { PlanError } from './plans';
+import { hash, store, type DocRow, type LessonRow, type TalkRow } from './store';
+import type { WishRow, WishState } from './wishes';
 
 export const fail = (status: number, error: string, kind?: string): Response => Response.json({ error, ...(kind ? { kind } : {}) }, { status });
 /** The biggest request in bytes: a file, and everything else. */
@@ -34,6 +38,80 @@ export async function reply(req: NextRequest, work: () => Promise<Response>): Pr
     await store().count('error', 1, `${req.method} ${req.nextUrl.pathname.replace(/[0-9a-f-]{12,}/g, '*')}`).catch(() => undefined);
     return Response.json({ error: `Something went wrong on our side. Try again. (${nr})` }, { status: 500, headers: { 'x-request-id': nr } });
   }
+}
+
+/** Whether a lesson or an answer is on its way. */
+export const waits = (now: { state: string }): boolean => now.state === 'writing' || now.state === 'asked';
+
+/** What a page sends that wants to hear every change, line by line, and not only how it is now. */
+const LINE_BY_LINE = 'application/x-ndjson';
+/** Every change is worth a line, but not more than four a second. */
+const PAUSE = 250;
+/** A sign of life, so that nothing in between takes the line for dead. */
+const ALIVE = 20_000;
+/** After that the page asks once more. So a line never lives on an old visit. */
+const LONGEST = 10 * 60_000;
+/**
+ * Says how something is. If it is not finished and the page listens, the line stays open and every change goes out as one line of JSON, until it is finished.
+ * about: the topics that can change it. look: how it is now, or the answer for a mistake. busy: whether it can still change.
+ * Without a free line it is one plain answer. Then the page asks again by itself, as it does after every line that ends early.
+ */
+export async function live<T extends object>(req: NextRequest, about: string[], look: () => Promise<T | Response>, busy: (now: T) => boolean): Promise<Response> {
+  const ear = new Ear(about);
+  let now: T | Response;
+  try {
+    now = await look();
+  } catch (e) {
+    ear.close();
+    throw e;
+  }
+  const end = now instanceof Response || !busy(now) || !req.headers.get('accept')?.includes(LINE_BY_LINE) ? undefined : line((await personOf(req)) ?? visitor(req.headers));
+  if (now instanceof Response || !end) {
+    ear.close();
+    return now instanceof Response ? now : Response.json(now, { headers: { 'cache-control': 'no-store' } });
+  }
+  const gone = new AbortController();
+  const leave = (): void => gone.abort();
+  req.signal.addEventListener('abort', leave, { once: true });
+  const words = new TextEncoder();
+  const first = JSON.stringify(now);
+  const body = new ReadableStream<Uint8Array>({
+    async start(to) {
+      const say = (text: string): void => {
+        if (!gone.signal.aborted) to.enqueue(words.encode(`${text}\n`));
+      };
+      const until = Date.now() + LONGEST;
+      let [said, at] = [first, Date.now()];
+      try {
+        // Safari shows nothing before the first 1024 bytes.
+        say(first.padEnd(1024));
+        while (!gone.signal.aborted && Date.now() < until) {
+          await ear.next(Math.min(LOOK, until - Date.now()), gone.signal);
+          if (gone.signal.aborted) break;
+          const next = await look();
+          // It is not there any more. The page asks once more and hears why.
+          if (next instanceof Response) break;
+          const text = JSON.stringify(next);
+          if (text !== said || Date.now() - at > ALIVE) {
+            say(text === said ? '' : text);
+            [said, at] = [text, Date.now()];
+          }
+          if (!busy(next)) break;
+          await new Promise((ok) => setTimeout(ok, PAUSE));
+        }
+      } catch (e) {
+        console.error('[engine] line', req.nextUrl.pathname, e);
+      } finally {
+        ear.close();
+        end();
+        req.signal.removeEventListener('abort', leave);
+        if (!gone.signal.aborted) to.close();
+      }
+    },
+    cancel: leave,
+  });
+  // Nobody in between may collect the lines, or pack them together.
+  return new Response(body, { headers: { 'content-type': LINE_BY_LINE, 'cache-control': 'no-store, no-transform', 'x-accel-buffering': 'no' } });
 }
 
 /** How a lesson is wanted. */
