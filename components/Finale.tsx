@@ -26,8 +26,10 @@ export function Finale() {
       <div className="wrap foot">
         <b>Docs Made Easy</b>
         <span>Read less. Understand more.</span>
+        <a href="/pricing">Pricing</a>
         <a href="/privacy">What we keep</a>
         <a href="/terms">Terms</a>
+        <a href="/refunds">Refunds</a>
         <a href="#top">Back to top</a>
       </div>
     </footer>

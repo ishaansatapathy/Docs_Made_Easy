@@ -611,23 +611,10 @@ button.course__up::before { content: '←'; margin-right: 0.45rem; }
 .start__known span { color: var(--mute); font-size: 0.95rem; }
 
 /* The account */
-.me { flex: none; width: 42px; height: 42px; border: 0; border-radius: 50%; background: var(--sun); font: 800 1.15rem/1 var(--hand); }
-.me:hover { background: #eab53a; }
-.nav__brand + .me__in { margin-left: auto; }
+.me__soon { visibility: hidden; }
 .me__box { display: grid; gap: 0.9rem; padding: 1.7rem; }
 .me__box h2:focus { outline: none; }
-.me__mail, .me__small { color: var(--mute); overflow-wrap: anywhere; }
 .me__small { font-size: 0.92rem; }
-.me__end { flex-wrap: wrap; align-items: center; }
-.me__end .textlink { margin-right: auto; }
-.ways { display: grid; gap: 0.7rem; margin-top: 0.3rem; }
-.mine ul { grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); }
-.mine li { position: relative; }
-.mine a { padding-right: 3rem; }
-.mine__bar { height: 8px; margin-block: 0.45rem 0.2rem; border-radius: 8px; background: var(--line); overflow: hidden; }
-.mine__bar i { display: block; height: 100%; border-radius: 8px; background: var(--coral); transform-origin: left; }
-.mine li button { position: absolute; top: 0.45rem; right: 0.45rem; width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--mute); font-size: 1.4rem; line-height: 1; }
-.mine li button:hover { background: #f3f0ea; color: var(--ink); }
 .paper { max-width: 46rem; padding-block: 7rem 6rem; }
 .paper h1 { font-size: clamp(2.4rem, 5vw, 4rem); margin-bottom: 1.4rem; }
 .paper h2 { font: 800 1.5rem/1.2 var(--hand); letter-spacing: -0.02em; margin: 2.2rem 0 0.6rem; }
@@ -673,7 +660,6 @@ button.course__up::before { content: '←'; margin-right: 0.45rem; }
 .google-button svg { flex: none; width: calc(20em / 14); height: calc(20em / 14); }
 
 @media (max-width: 860px) {
-  .nav:has(.nav__docs) { gap: 0.8rem; }
   .room__state { grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: center; }
   .room__figure { width: 8.5rem; }
   .start__figure { display: none; }

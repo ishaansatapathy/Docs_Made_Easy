@@ -8,8 +8,9 @@ export function Nav() {
         <a href="#how">How it works</a>
         <a href="#teachers">Teaching styles</a>
         <a href="#shelf">Docs</a>
+        <a href="/pricing">Pricing</a>
       </nav>
-      <a className="btn btn--small" href="#demo">Watch a lesson</a>
+      <a className="btn btn--small btn--plain nav__demo" href="#demo">Watch a lesson</a>
       <Account />
     </header>
   );
