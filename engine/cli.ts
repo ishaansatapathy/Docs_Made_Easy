@@ -2,13 +2,16 @@
 //   --stats                       what the shared lessons save
 //   --backup <folder>             a copy of the database and the recordings
 //   --give <address> [docs ...]   puts docs into the history of the person with this email address, before they have ever signed in. Without docs: all from the web
+//   --places <address> <number>   gives a person more docs, for a team that has paid in another way
 //   --move                        brings the file on this computer into the database that DATABASE_URL names
+import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { copy } from './backup';
 import { begin } from './ingest';
 import { coverage } from './map';
 import { Refused } from './net';
+import { roomOf } from './pay';
 import { stats } from './stats';
 import { home, server, Store, store } from './store';
 
@@ -36,6 +39,15 @@ if (what === '--give') {
   const { id } = await db.people.expect(address);
   await db.people.note(id, docs.map((d) => ({ doc: d.id })), true);
   console.log(`In the history now: ${(await db.people.history(id)).map((h) => h.title).join(', ')}.`);
+  process.exit();
+}
+if (what === '--places') {
+  const [address, size] = [flags[0] ?? '', Number(flags[1])];
+  if (!/^\S+@\S+\.\S+$/.test(address) || !Number.isInteger(size) || size < 1) throw new Error('Give an email address and a number.');
+  const { id } = await db.people.expect(address);
+  await db.people.plans.give(id, size, `gift-${randomUUID()}`);
+  const { used, total } = await roomOf(db, id);
+  console.log(`${total} docs now, ${used} of them in use.`);
   process.exit();
 }
 if (what === '--backup') {

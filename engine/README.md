@@ -80,6 +80,7 @@ One server and one file are enough for the start. For more servers these parts h
 - `npm run docs -- --stats`: what was opened, written and saved in the last 30 days
 - `npm run docs -- <link or file> --map`: reads docs and shows the chapters and lessons
 - `npm run docs -- --give <email>`: puts all docs from the web into the history of this person, even before they have ever signed in
+- `npm run docs -- --places <email> <number>`: gives a person more docs
 - `npm run docs -- --move`: brings the database of this computer to the server that `DATABASE_URL` names
 - `npm test`: all tests, without internet and without AI
 - `npm run test:server`: the same on Postgres, which runs inside of the test
