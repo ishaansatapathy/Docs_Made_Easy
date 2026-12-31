@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { LESSONS, trackId, type TrackId } from '@/lib/class';
+import { LESSONS, trackId, type Sample, type TrackId } from '@/lib/class';
 import timing from '@/lib/class/timing.json';
-import type { Doc, Lang, Style, Timing } from '@/lib/class/types';
+import type { Doc, Lang, Timing } from '@/lib/class/types';
 import { Heading } from './Heading';
 import { PickLang, PickStyle, Player, Stage } from './Player';
 
@@ -13,7 +13,7 @@ const DOCS: Record<Doc, { name: string; url: string; chapters: string[] }> = {
   rag: { name: 'LangChain docs', url: 'docs.langchain.com', chapters: ['How RAG works', 'Document loaders', 'Text splitters', 'Embedding models', 'Vector stores', 'Retrievers'] },
 };
 
-interface Open { doc: Doc; style: Style; lang: Lang }
+interface Open { doc: Doc; style: Sample; lang: Lang }
 /** Opens a sample lesson from anywhere on the page. What is not named stays as it is. */
 export const openLesson = (what: Partial<Open>): void => void window.dispatchEvent(new CustomEvent('lesson', { detail: what }));
 
@@ -36,7 +36,7 @@ export function Board() {
             <Heading>Press play. Watch it draw.</Heading>
             <p className="lede">Same docs, two teaching styles. Switch and compare.</p>
           </div>
-          <PickStyle style={style} pick={(s) => pick({ style: s })} />
+          <PickStyle from={['story', 'problem']} style={style} pick={(s) => pick({ style: s })} />
         </div>
         <Stage>
           <Player key={id} lesson={LESSONS[doc][style]} time={TIMING[id]} lang={lang} title={DOCS[doc].chapters[0]!} audio={`/lesson/${id}.mp3`} keepSound={sound}

@@ -6,21 +6,22 @@ import { read, type Lang, type Lesson, type Style, type Timing } from '@/lib/cla
 import { calm, scroll, whileSeen } from '@/lib/motion';
 import { Sprite, show, type SpriteName } from './Sprite';
 
-/** The two ways of teaching, and the small picture beside the board: frames while the voice speaks, and while it is quiet. */
-export const STYLES: Record<Style, { name: string; photo: string; sprite: SpriteName; talk: number[]; rest: number }> = {
-  story: { name: 'Hitesh', photo: '/people/hitesh.webp', sprite: 'hitesh-bust', talk: [4, 5, 4, 7, 5, 6, 5, 4], rest: 0 },
-  problem: { name: 'Piyush', photo: '/people/piyush.webp', sprite: 'piyush-bust', talk: [1, 2, 5, 1, 2, 6, 5, 2], rest: 0 },
+/** The ways of teaching, and the small picture beside the board: frames while the voice speaks, and while it is quiet. */
+export const STYLES: Record<Style, { name: string; label: string; how: string; photo: string; sprite: SpriteName; talk: number[]; rest: number }> = {
+  story: { name: 'Hitesh', label: 'Hitesh’s style', how: 'A story from daily life first, then the real names.', photo: '/people/hitesh.webp', sprite: 'hitesh-bust', talk: [4, 5, 4, 7, 5, 6, 5, 4], rest: 0 },
+  problem: { name: 'Piyush', label: 'Piyush’s style', how: 'The simplest way first, then what breaks, and why.', photo: '/people/piyush.webp', sprite: 'piyush-bust', talk: [1, 2, 5, 1, 2, 6, 5, 2], rest: 0 },
+  soft: { name: 'The soft voice', label: 'Soft voice', how: 'Calm and plain, one thought after the other.', photo: '/people/soft.webp', sprite: 'soft-bust', talk: [1, 3, 2, 1, 3, 1, 5, 3], rest: 0 },
 };
 const LANGS: [Lang, string][] = [['en', 'English'], ['hi', 'Hinglish']];
 
-/** Two buttons, one for each way of teaching. */
-export function PickStyle({ style, pick }: { style: Style; pick: (s: Style) => void }) {
+/** One button for each way of teaching. how: also say what is special about it. */
+export function PickStyle<S extends Style>({ style, pick, from, how = false }: { style: S; pick: (s: S) => void; from: readonly S[]; how?: boolean }) {
   return (
-    <div className="pick" role="group" aria-label="Teaching style">
-      {(Object.keys(STYLES) as Style[]).map((s) => (
+    <div className={`pick ${how ? 'pick--how' : ''}`} role="group" aria-label="Teaching style">
+      {from.map((s) => (
         <button key={s} type="button" suppressHydrationWarning aria-pressed={s === style} onClick={() => pick(s)}>
           <img src={STYLES[s].photo} width="54" height="54" alt="" />
-          <b>{STYLES[s].name}’s style</b>
+          <span><b>{STYLES[s].label}</b>{how && <small>{STYLES[s].how}</small>}</span>
         </button>
       ))}
     </div>

@@ -1,6 +1,6 @@
 'use client';
 import { useRef, type CSSProperties } from 'react';
-import type { Style } from '@/lib/class/types';
+import type { Sample } from '@/lib/class';
 import { calm, gsap, useMotion, whileSeen } from '@/lib/motion';
 import { openLesson } from './Board';
 import { Heading } from './Heading';
@@ -9,7 +9,7 @@ import { Sprite, type SpriteName } from './Sprite';
 import { Thing, type ThingName } from './Thing';
 
 interface Item { thing: ThingName; /** Left, top and width in percent of the world around the person. */ at: [number, number, number]; turn: number }
-interface Person { id: string; name: string; style: Style; photo: string; alt: string; back: string; bust: SpriteName; play: number[]; fps: number; items: Item[] }
+interface Person { id: string; name: string; style: Sample; photo: string; alt: string; back: string; bust: SpriteName; play: number[]; fps: number; items: Item[] }
 
 const PEOPLE: Person[] = [
   {
