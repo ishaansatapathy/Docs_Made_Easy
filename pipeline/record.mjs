@@ -1,22 +1,25 @@
-// Records one lesson with ElevenLabs and works out when every word is said.
+// Records one lesson and works out when every word is said. Our own voices speak it (own), they cost nothing. ElevenLabs is only there for a server without them.
 // record() gives the sound and the times back, cost() says before what it would take. Both only know the texts they get: no lesson, no file of the page.
 // Every answer of ElevenLabs is kept in art/raw/voice. The same text with the same voice never costs twice, also after a mistake half way.
-// Needs ffmpeg, ELEVENLABS_API_KEY and the project folder as the working folder.
+// Needs ffmpeg, our own voices (VOICE_URL) or ELEVENLABS_API_KEY, and the project folder as the working folder.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { own, OWN, TRAINED } from './own.mjs';
 import { markOf, pausesFor } from './pauses.mjs';
 
 /**
  * One voice for each way of teaching. The ids in .env are the teachers' own voices, copied with their written yes (kept in voices/).
  * Without them: voices from the ElevenLabs library. VOICE_STORY_EN and VOICE_PROBLEM_EN are only needed if English gets a voice of its own.
  */
-const { VOICE_STORY, VOICE_STORY_EN, VOICE_PROBLEM, VOICE_PROBLEM_EN } = process.env;
+const { VOICE_STORY, VOICE_STORY_EN, VOICE_PROBLEM, VOICE_PROBLEM_EN, VOICE_SOFT, VOICE_SOFT_EN } = process.env;
 const story = VOICE_STORY || '3AMU7jXQuQa3oRvRqUmb';
 const problem = VOICE_PROBLEM || 'khoiAaAS0HXgHQiclUe4';
-const VOICES = { story: { hi: story, en: VOICE_STORY_EN || story }, problem: { hi: problem, en: VOICE_PROBLEM_EN || problem } };
+const VOICES = { story: { hi: story, en: VOICE_STORY_EN || story }, problem: { hi: problem, en: VOICE_PROBLEM_EN || problem }, soft: { hi: VOICE_SOFT, en: VOICE_SOFT_EN || VOICE_SOFT } };
+/** Whether somebody speaks for this way of teaching. The soft one has no voice as long as nobody was chosen for it. */
+export const speaks = (style, lang) => !!(own(style, lang) || VOICES[style][lang]);
 /** Hinglish has a model of its own: with v4 the voices were too high, sang in the middle and stopped too often. v2 does not know notes in [..]: it would read them. */
 const MODEL = { en: 'eleven_v4', hi: 'eleven_multilingual_v2' };
 /** Steady and low-key came closest to the lectures in trials: other settings sing too much. */
@@ -29,11 +32,11 @@ const TEMPO = { en: 1.05, hi: 1 };
 /** Seconds between two words where the teacher would not stop: without a mark, and with one. And before a new thought, where he always does. */
 const PAUSE = { none: 0.09, mark: 0.15, step: 0.6 };
 /** Whose pauses a lesson takes: the language and the teacher, as in teaching/rhythm.json. */
-const WHO = { story: { en: 'enh', hi: 'hih' }, problem: { en: 'enp', hi: 'hip' } };
+const WHO = { story: { en: 'enh', hi: 'hih' }, problem: { en: 'enp', hi: 'hip' }, soft: { en: 'enh', hi: 'hih' } };
 /** Over a whole lesson the Hinglish voices get faster and stop pausing, so they record it step by step. The speed and seed that came closest to the teachers most often. */
-const TAKE = { story: { speed: 0.92, seed: 3 }, problem: { speed: 0.94, seed: 2 } };
+const TAKE = { story: { speed: 0.92, seed: 3 }, problem: { speed: 0.94, seed: 2 }, soft: { speed: 0.88, seed: 3 } };
 /** Seconds of pause after a sentence, a question and a comma, in turn: no two are the same. Hitesh lets a thought stand, Piyush only takes a short breath. */
-const REST = { story: { s: [0.58, 0.44, 0.7, 0.5, 0.62], q: [0.6, 0.48], c: [0.28, 0.2, 0.34], step: 0.75 }, problem: { s: [0.28, 0.21, 0.34, 0.24], q: [0.32, 0.25], c: [0.14, 0.11, 0.17], step: 0.44 } };
+const REST = { story: { s: [0.58, 0.44, 0.7, 0.5, 0.62], q: [0.6, 0.48], c: [0.28, 0.2, 0.34], step: 0.75 }, problem: { s: [0.28, 0.21, 0.34, 0.24], q: [0.32, 0.25], c: [0.14, 0.11, 0.17], step: 0.44 }, soft: { s: [0.66, 0.52, 0.8, 0.6], q: [0.85, 0.7], c: [0.3, 0.24, 0.36], step: 0.9 } };
 /** Credits for one character of text, for both models. Measured with what ElevenLabs charged. */
 const PRICE = 0.4;
 /** The subscription lets no more than three recordings run at once. */
@@ -101,6 +104,24 @@ async function send(body, voice, file, bill) {
     if (next) next();
     else running--;
   }
+}
+
+/** The same from our own voice. It answers line by line, so the connection lives as long as it works. */
+async function askOwn(body) {
+  const file = fileOf(body, 'own');
+  if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
+  if (!coming.has(file)) coming.set(file, sendOwn(body, file).finally(() => coming.delete(file)));
+  return coming.get(file);
+}
+async function sendOwn(body, file) {
+  const res = await fetch(`${OWN}/record`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(1_800_000) });
+  if (!res.ok) throw new Error(`Our voice ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const last = JSON.parse((await res.text()).trim().split('\n').at(-1));
+  if (!last.steps) throw new Error(`Our voice: ${last.wrong ?? 'it stopped in the middle'}`);
+  mkdirSync(RAW, { recursive: true });
+  writeFileSync(`${file}.part`, JSON.stringify(last));
+  renameSync(`${file}.part`, file);
+  return last;
 }
 
 /** When every word begins, without the notes in [..]. */
@@ -268,6 +289,11 @@ function orders({ style, lang, steps, takes = lang === 'hi' ? steps.map(() => TA
 export async function take(input) {
   const { style, lang } = input;
   const plan = script(input);
+  const ours = own(style, lang);
+  if (ours) {
+    const { steps } = await askOwn({ take: TRAINED, voice: ours, steps: input.steps.map((s) => wordsOf(s.read)) });
+    return { ...joined(await Promise.all(steps.map(async (s) => ({ all: await sound({ audio_base64: s.audio }), starts: s.starts }))), PAUSE.step), style, lang, voice: ours, shown: plan.shown, paid: 0, ours: true };
+  }
   const voice = VOICES[style][lang];
   const bill = { paid: 0 };
   const list = orders(input, plan);
@@ -291,9 +317,13 @@ export async function take(input) {
     parts.at(-1).want[n - 1] = rest.step;
     first += n;
   }
-  // One after the other, all equally loud, with a little silence between them: phrase() gives it the right length.
+  // phrase() gives the silence between the steps its right length.
+  return { ...base, ...joined(parts, 0.3), want: parts.flatMap((p) => p.want) };
+}
+/** One after the other, all equally loud, with a little silence between them, in seconds. */
+function joined(parts, between) {
   const loud = loudness(parts[0].all);
-  const gap = Math.round(RATE * 0.3);
+  const gap = Math.round(RATE * between);
   const out = new Int16Array(parts.reduce((sum, p) => sum + p.all.length + gap, 0));
   const starts = [];
   let at = 0;
@@ -303,15 +333,17 @@ export async function take(input) {
     starts.push(...p.starts.map((s) => s + at / RATE));
     at += p.all.length + gap;
   }
-  return { ...base, all: out.slice(0, at - gap), starts, want: parts.flatMap((p) => p.want) };
+  return { all: out.slice(0, at - gap), starts };
 }
 /** Makes the lesson out of a take: the pauses and breaths of the teacher, the tempo, the loudness. air: breaths of the same voice, for the pauses it forgot. */
-export async function mix({ style, lang, shown, all, starts, want }, air = breathsOf(all)) {
+export async function mix({ style, lang, shown, all, starts, want, ours }, air = ours ? [] : breathsOf(all)) {
   const total = shown.reduce((a, b) => a + b, 0);
   if (starts.length !== total) throw new Error(`${total} words in the text, ${starts.length} in the recording`);
-  const { pcm, less } = phrase(all, starts, want, lang === 'hi' ? breathsFor(style, all) : air);
-  const at = starts.map((t) => (t - less(t)) / TEMPO[lang]);
-  const end = pcm.length / 2 / RATE / TEMPO[lang];
+  // Our own voices have learnt the pauses, the breaths and the pace from the teachers themselves.
+  const tempo = ours ? 1 : TEMPO[lang];
+  const { pcm, less } = ours ? { pcm: Buffer.from(all.buffer, all.byteOffset, all.byteLength), less: () => 0 } : phrase(all, starts, want, lang === 'hi' ? breathsFor(style, all) : air);
+  const at = starts.map((t) => (t - less(t)) / tempo);
+  const end = pcm.length / 2 / RATE / tempo;
   let k = 0;
   const steps = shown.map((n) => at.slice(k, (k += n)));
   const time = steps.map((w, i) => ({ start: +(w[0] - 0.05).toFixed(2), end: +(steps[i + 1] ? steps[i + 1][0] - 0.05 : end).toFixed(2), words: w.map((t) => +t.toFixed(2)) }));
@@ -321,7 +353,7 @@ export async function mix({ style, lang, shown, all, starts, want }, air = breat
     const file = join(folder, 'lesson.mp3');
     // The hum of a room under it: a voice between holes of perfect silence sounds pasted in.
     await ff(['-y', '-f', 's16le', '-ar', String(RATE), '-ac', '1', '-i', '-', '-f', 'lavfi', '-i', `anoisesrc=color=brown:amplitude=0.0022:sample_rate=${RATE}`,
-      '-filter_complex', `[0:a]atempo=${TEMPO[lang]},highpass=f=70,loudnorm=I=-17:TP=-1.5:LRA=11,aresample=${RATE}[v];[v][1:a]amix=inputs=2:duration=first:normalize=0`, '-b:a', '96k', '-ac', '1', file], pcm);
+      '-filter_complex', `[0:a]atempo=${tempo},highpass=f=70,loudnorm=I=-17:TP=-1.5:LRA=11,aresample=${RATE}[v];[v][1:a]amix=inputs=2:duration=first:normalize=0`, '-b:a', '96k', '-ac', '1', file], pcm);
     return { mp3: readFileSync(file), time };
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -335,6 +367,7 @@ export async function record(input) {
 }
 /** The credits that record() would take for the same lesson now. Asks nobody. */
 export function cost(input) {
+  if (own(input.style, input.lang)) return 0;
   const list = orders(input, script(input));
   const voice = VOICES[input.style][input.lang];
   return Math.ceil([list.whole, ...(list.steps ?? [])].reduce((sum, body) => sum + (body && !existsSync(fileOf(body, voice)) ? body.text.length * PRICE : 0), 0));
