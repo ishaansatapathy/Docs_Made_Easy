@@ -591,7 +591,15 @@ button.course__up::before { content: '←'; margin-right: 0.45rem; }
 .ai__forget { margin-right: auto; }
 .ai.voice form, .voice__in { display: grid; gap: 0.8rem; padding: 1.7rem; }
 .voice h2:focus { outline: none; }
-.voice__most b { font: 800 clamp(2.6rem, 9vw, 3.6rem)/1 var(--hand); letter-spacing: -0.03em; }
+.voice__pick { display: grid; gap: 0.6rem; }
+.voice__pick label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.2rem 0.9rem; padding: 0.85rem 1rem; border: 2px solid var(--line); border-radius: 14px; cursor: pointer; }
+.voice__pick label:has(:checked) { border-color: var(--ink); background: var(--sun-soft); }
+.voice__pick label:has(:focus-visible) { outline: 3px solid var(--sky); outline-offset: 2px; }
+.voice__pick input { accent-color: var(--ink); width: 1.1rem; height: 1.1rem; margin: 0; }
+.voice__pick span { display: grid; font-size: 0.92rem; line-height: 1.4; color: var(--mute); }
+.voice__pick span b { font-size: 1.05rem; color: var(--ink); }
+.voice__pick strong { text-align: right; font: 800 1.7rem/1 var(--hand); letter-spacing: -0.02em; }
+.voice__pick small { display: block; margin-top: 0.25rem; font: 400 0.85rem/1.2 var(--text); letter-spacing: 0; color: var(--mute); }
 .voice__stop { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; font-weight: 600; }
 .voice__stop input { width: 9rem; min-height: 46px; padding: 0 0.9rem; border: 2px solid #8b867e; border-radius: 12px; background: #fff; font: inherit; }
 
