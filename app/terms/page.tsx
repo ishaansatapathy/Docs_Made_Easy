@@ -14,10 +14,12 @@ export default function Page() {
       <p>Only upload files that you are allowed to use. The docs belong to the people who wrote them, and a lesson does not change that.</p>
       <h2>Please do not</h2>
       <p>Do not try to break the service, use it for others in bulk, or copy the voices you hear.</p>
-      <h2>Your own AI key</h2>
-      <p>If you use your own key, its company sends you the bill. Set a limit there.</p>
+      <h2>Your own AI</h2>
+      <p>Your own AI writes your lessons. If you use a key, its company sends you the bill. Set a limit there. If you connect an app like Claude or ChatGPT, the lessons count against the limits of your plan there.</p>
+      <h2>Buying docs</h2>
+      <p>You pay once, in Indian rupees, and there is no subscription. What you bought belongs to your account and stays as long as Docs Made Easy runs. Here is <a href="/refunds">when you get your money back</a>.</p>
       <h2>Your account</h2>
-      <p>You can delete it at any time. We can close an account that breaks these terms.</p>
+      <p>You can delete it at any time. What you bought goes with it. We can close an account that breaks these terms.</p>
     </Paper>
   );
 }
