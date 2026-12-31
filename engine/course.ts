@@ -1,4 +1,7 @@
 // The docs as a course: chapters, lessons and how much of the docs they hold. For big docs this takes a while, and everybody who opens them asks for it.
+import type { Course } from '../lib/course';
+import type { Doc } from '../lib/me';
+import { running } from './jobs';
 import { Recent } from './limits';
 import { coverage } from './map';
 import type { ChapterRow, DocRow, LessonRow, Store } from './store';
@@ -32,3 +35,14 @@ export async function courseOf(store: Store, doc: DocRow, reader: string) {
   for (const w of written) ready.set(w.lesson, [...(ready.get(w.lesson) ?? []), `${w.style}-${w.lang}`]);
   return { ...plan, chapters: chapters.map((c) => ({ ...c, lessons: c.lessons.map((l) => ({ ...l, ready: ready.get(l.id) ?? [] })) })) };
 }
+/** The docs as the page of this reader shows them. While they are read: how far it is. */
+export async function pageOf(store: Store, doc: DocRow, reader: string): Promise<Course> {
+  const head = { id: doc.id, title: doc.title, url: doc.url, state: doc.state, total: doc.total, done: doc.done, ...(doc.note ? { note: doc.note } : {}) };
+  // The server was started again in the middle of the reading.
+  if (doc.state === 'reading' && !running(`docs ${doc.id}`)) return { ...head, state: 'stopped' };
+  return doc.state === 'ready' ? { ...head, ...(await courseOf(store, doc, reader)) } : head;
+}
+/** Where docs come from, as people say it. */
+export const hostOf = (url: string): string => (/^https?:/.test(url) ? new URL(url).hostname.replace(/^www\./, '') : 'Your file');
+/** The docs that somebody has opened, the last one first. */
+export const shelfOf = async (store: Store, who: string): Promise<Doc[]> => (await store.people.history(who)).map(({ url, ...d }) => ({ ...d, host: hostOf(url) }));

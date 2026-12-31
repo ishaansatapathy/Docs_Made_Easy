@@ -1,8 +1,15 @@
 // The account of the person in this browser. What they did is noted here in any case. If they have signed in, the account knows it too, on every device.
 import { useEffect, useState } from 'react';
 import { call, note, saveNote } from './course';
+import type { Room } from './plans';
 
-export interface Me { ways: { id: 'google' | 'claude'; name: string; /** We have the keys for it. */ on: boolean; /** They sign in this way already. */ mine?: boolean }[]; person?: { id: string; name: string; email?: string } }
+export interface Me { ways: { id: 'google'; name: string; /** We have the keys for it. */ on: boolean }[]; person?: { id: string; name: string; email?: string }; /** The apps that may make lessons for them. */ apps?: { line: string; app: string; since: number }[]; /** How many docs they may have lessons made for, if that has an end. */ room?: Room }
+/** What the connected app is doing: away means that it is closed or was never told to listen. open: so many lessons and questions wait for it. title: what it writes. */
+export type AppNow = { state: 'none' } | { state: 'away' | 'there' | 'writing'; app: string; open: number; title?: string };
+/** Docs that somebody has opened, and how far they are. */
+export interface Doc { doc: string; title: string; host: string; pages: number; lessons: number; seen: number; opened: number }
+/** Where somebody was in some docs. */
+export interface Place { lesson?: string; style?: string; lang?: string; seen: string[]; asked: Question[] }
 interface Question { id: string; lesson: string; question: string; style: string; lang: string }
 interface Notes { before?: boolean; docs?: { doc: string; lesson?: string; style?: string; lang?: string; seen?: string[] }[]; asked?: Question[] }
 
@@ -29,6 +36,10 @@ async function settle({ person }: Me): Promise<void> {
   saveNote('account', person.id);
 }
 let asked: Promise<Me> | undefined;
+/** The page knew it already when it came, so nobody has to ask. */
+export function knowMe(now: Me): void {
+  asked ??= settle(now).catch(() => undefined).then(() => now);
+}
 /** Asked for once on every page. */
 export function me(): Promise<Me> {
   asked ??= call<Me>('/api/me').then(async (now) => {
@@ -37,7 +48,8 @@ export function me(): Promise<Me> {
     return now;
   }).catch(() => {
     asked = undefined;
-    return { ways: [] };
+    // We do not know who this is. The way to sign in stays open in any case.
+    return { ways: [{ id: 'google', name: 'Google', on: true }] } satisfies Me;
   });
   return asked;
 }
@@ -51,14 +63,14 @@ export function useMe(): Me | undefined {
 export const tell = (what: Notes): void => void me().then(({ person }) => (person ? call('/api/me/history', { json: what }) : undefined)).catch(() => undefined);
 
 /** Brings along where the person was in these docs on another device. True as soon as that is clear. */
-export function usePlace(doc: string, on: boolean): boolean {
+export function usePlace(doc: string, on: boolean, first?: Place): boolean {
   const [there, setThere] = useState('');
   useEffect(() => {
     if (!on) return;
     let gone = false;
     const get = async (): Promise<void> => {
       if (!(await me()).person) return;
-      const now = await call<{ lesson?: string; style?: string; lang?: string; seen: string[]; asked: Question[] }>(`/api/me/history?doc=${encodeURIComponent(doc)}`);
+      const now = first ?? (await call<Place>(`/api/me/history?doc=${encodeURIComponent(doc)}`));
       if (gone) return;
       if (now.lesson) saveNote(`last ${doc}`, now.lesson);
       if (now.style && now.lang) saveNote('how', { style: now.style, lang: now.lang });
@@ -75,6 +87,8 @@ export function usePlace(doc: string, on: boolean): boolean {
     return () => {
       gone = true;
     };
+    // What the page brought along does not change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, on]);
   return there === doc;
 }

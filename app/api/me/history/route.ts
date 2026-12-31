@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import type { Done } from '@/engine/accounts';
+import { shelfOf } from '@/engine/course';
 import { browserOf, fail, isFile, personOf, reply, Wish } from '@/engine/http';
 import { store } from '@/engine/store';
 
@@ -24,7 +25,7 @@ export function GET(req: NextRequest): Promise<Response> {
     if (!who) return first();
     const doc = req.nextUrl.searchParams.get('doc');
     if (doc) return Response.json((await store().people.place(who, doc)) ?? { seen: [], asked: [] }, fresh);
-    return Response.json((await store().people.history(who)).map(({ url, ...d }) => ({ ...d, host: /^https?:/.test(url) ? new URL(url).hostname.replace(/^www\./, '') : 'Your file' })), fresh);
+    return Response.json(await shelfOf(store(), who), fresh);
   });
 }
 /** Writes down what they did. */
