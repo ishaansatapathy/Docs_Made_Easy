@@ -2,8 +2,11 @@
 import type { Ink } from '../ink';
 
 export type Doc = 'rust' | 'rag';
-/** Two ways of building a lesson. They are described in teaching/. */
-export type Style = 'story' | 'problem';
+/** The ways of building a lesson. They are described in teaching/. */
+export const STYLE_IDS = ['story', 'problem', 'soft'] as const;
+export type Style = (typeof STYLE_IDS)[number];
+/** What stands in an address or in a note of the browser can be anything. */
+export const styleOf = (s: unknown): Style => STYLE_IDS.find((w) => w === s) ?? 'story';
 export type Lang = 'en' | 'hi';
 export type P = [x: number, y: number];
 export type Rect = [x: number, y: number, w: number, h: number];

@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
+import { STYLE_IDS } from '../lib/class/types';
 import { DAYS } from './accounts';
 import { ai, AiError, isCompany, ours, type Ai } from './ai';
 import { take, TooMuch, visitor, type Work } from './limits';
@@ -36,7 +37,7 @@ export async function reply(req: NextRequest, work: () => Promise<Response>): Pr
 }
 
 /** How a lesson is wanted. */
-export const Wish = z.object({ style: z.enum(['story', 'problem']), lang: z.enum(['en', 'hi']) });
+export const Wish = z.object({ style: z.enum(STYLE_IDS), lang: z.enum(['en', 'hi']) });
 export type Wish = z.infer<typeof Wish>;
 export const wish = (req: NextRequest): Wish => Wish.parse({ style: req.nextUrl.searchParams.get('style'), lang: req.nextUrl.searchParams.get('lang') });
 

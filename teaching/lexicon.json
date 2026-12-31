@@ -1,5 +1,5 @@
 {
-  "about": "Words these teachers use far more than others who explain the same topics, counted in the captions of their public lectures. Single words only, no sentences and no catchphrases.",
+  "about": "Words these teachers use far more than others who explain the same topics, counted in the captions of their public lectures. \"soft\" is our own. Single words only, no sentences and no catchphrases.",
   "story": {
     "en": ["so", "now", "just", "actually", "okay", "right", "kind of", "go ahead and", "let's just say", "that's it"],
     "hi": ["ab", "ye", "bhi", "hi", "aap", "but", "actually", "simply", "isliye", "accha", "theek hai", "saath mein", "ekdum", "kaafi", "matlab"]
@@ -8,5 +8,11 @@
     "en": ["so", "now", "right", "that is", "let's say", "basically", "particular", "because", "for example", "okay"],
     "hi": ["so", "that is", "right", "let's say", "basically", "because", "and", "now", "okay", "usko", "yahan par", "hum", "theek hai", "for example"]
   },
-  "never": { "hi": ["sawaal", "sawal", "kitaab", "kitab", "asli", "lagbhag", "yaani", "yani", "maalik", "malik", "poochiye", "puchiye", "udaharan", "prashn", "uttar", "samajhiye", "aaiye"] }
+  "soft": {
+    "en": ["so", "now", "okay", "just", "simply", "slowly", "for example", "that's all"],
+    "hi": ["toh", "ab", "bas", "simply", "matlab", "dheere se", "theek hai", "jaise", "aur"]
+  },
+  "never": {
+    "hi": ["sawaal", "sawal", "kitaab", "kitab", "asli", "lagbhag", "yaani", "yani", "maalik", "malik", "poochiye", "puchiye", "udaharan", "prashn", "uttar", "samajhiye", "aaiye"]
+  }
 }

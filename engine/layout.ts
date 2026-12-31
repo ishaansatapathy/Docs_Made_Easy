@@ -41,7 +41,7 @@ interface Way { key: string; from: End; to: End; via?: P[]; points: P[] }
 interface Placed { things: Map<string, Thing>; ways: Map<string, Way>; labels: Map<string, Label>; w: number; h: number }
 interface Look { face: Face; box: number; note: number; label: number }
 
-const looks = (style: Style, small = 1): Look => (style === 'story' ? { face: 'hand', box: 34 * small, note: 28 * small, label: 27 * small } : { face: 'clean', box: 31 * small, note: 26 * small, label: 25 * small });
+const looks = (style: Style, small = 1): Look => (style !== 'problem' ? { face: 'hand', box: 34 * small, note: 28 * small, label: 27 * small } : { face: 'clean', box: 31 * small, note: 26 * small, label: 25 * small });
 const block = (rows: string[], size: number, face: Face): { w: number; h: number } => ({ w: Math.max(...rows.map((r) => wide(r, size, face))), h: rows.length * size * LINE });
 
 /** The height at which arrows meet a thing, from its top. */
@@ -514,7 +514,7 @@ export function compose(written: Pick<Talk, 'title'> & { steps: Pick<Talk['steps
       return { on: marks.get(word)! };
     };
     if (i === 0) draw.push(...title(talk.title, style, view, mark(0)));
-    else if (s.fresh) draw.push({ ...mark(0), text: s.name, at: [view[0] + EDGE, view[1] + 62], size: style === 'story' ? 36 : 33, ink: 'yellow' });
+    else if (s.fresh) draw.push({ ...mark(0), text: s.name, at: [view[0] + EDGE, view[1] + 62], size: style !== 'problem' ? 36 : 33, ink: 'yellow' });
     if (b) s.draw.forEach((op, k) => draw.push(...items(op, `s${i}d${k}`, b.p, b.look, mark(op.at), source)));
     const text = wordsOf(s.say).map((w, k) => (marks.has(k) ? `{${marks.get(k)}}${w}` : w)).join(' ');
     return { name: s.name, view, say: { en: text, hi: [text, text] }, draw };

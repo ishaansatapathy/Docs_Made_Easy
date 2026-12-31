@@ -84,10 +84,10 @@ const around = ([x, y, w, h]: Rect, r: number): string => `M${x + r} ${y}H${x + 
 /** On a phone the whole board is too small to read: there the camera stays close and goes along with what appears. */
 export const isClose = (svg: SVGSVGElement): boolean => svg.getBoundingClientRect().width < 620;
 
-/** Builds a whole lesson as one paused timeline. The story style looks drawn by hand, the problem style clean and with icons. */
+/** Builds a whole lesson as one paused timeline. The problem style looks clean and has icons, the others look drawn by hand. */
 export function buildLesson(svg: SVGSVGElement, lesson: Lesson, timing: Timing[], lang: Lang): gsap.core.Timeline {
   svg.replaceChildren();
-  const hand = lesson.style === 'story';
+  const hand = lesson.style !== 'problem';
   const rc = rough.svg(svg);
   if (!hand) {
     const dots = make('pattern', { id: 'dots', width: 30, height: 30, patternUnits: 'userSpaceOnUse' }, make('defs', {}, svg));

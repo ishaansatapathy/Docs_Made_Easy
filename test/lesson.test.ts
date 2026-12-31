@@ -7,11 +7,11 @@ import { test } from 'node:test';
 import type { Ai } from '../engine/ai';
 import { badness, check, numbers } from '../engine/check';
 import { answer } from '../engine/doubt';
-import { lexicon, type Piece, type Place } from '../engine/prompt';
+import { lexicon, rules, type Piece, type Place } from '../engine/prompt';
 import { hash, Store } from '../engine/store';
 import { mend, Talk } from '../engine/talk';
 import { teach, writeLesson, type Written } from '../engine/write';
-import { read } from '../lib/class/types';
+import { read, STYLE_IDS, styleOf } from '../lib/class/types';
 import { open } from './open';
 
 const CODE = "const kettle = require('kettle');\nconst pot = kettle({ target: 96 });\npot.on('ready', () => {\n  pot.pour('cup');\n});";
@@ -152,6 +152,13 @@ test('an answer that is no lesson is asked for again, and in the end it is an er
   const got = await writeLesson({ ai: writer('Sure! Here is your lesson.', `Here:\n\`\`\`json\n${JSON.stringify(GOOD)}\n\`\`\``), pieces, place, style: 'story', lang: 'en' });
   assert.equal(got.talk.steps.length, 4);
   await assert.rejects(writeLesson({ ai: writer('no', 'no', 'no'), pieces, place, style: 'story', lang: 'en' }), /did not give back a lesson/);
+});
+test('every way of teaching has its own rules and its own pace', async () => {
+  const all = await Promise.all(STYLE_IDS.map((s) => rules(s, 'hi')));
+  assert.equal(new Set(all).size, 3);
+  const long = await Promise.all((['story', 'soft'] as const).map(async (style) => (await writeLesson({ ai: writer(GOOD), pieces, place, style, lang: 'en' })).time.at(-1)!.end));
+  assert.ok(long[1]! > long[0]! * 1.08, 'the soft voice takes its time');
+  assert.deepEqual([styleOf('soft'), styleOf('problem'), styleOf('nonsense'), styleOf(null)], ['soft', 'problem', 'story', 'story']);
 });
 test('a lesson is written once and kept, a question is answered from the docs', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'lesson-'));

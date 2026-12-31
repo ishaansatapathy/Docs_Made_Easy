@@ -31,7 +31,12 @@ const LANGUAGE: Record<Lang, string> = {
   en: 'English, as an Indian developer speaks it to a friend: simple words, contractions.',
   hi: 'Hinglish: spoken Hindi in Latin letters, with every technical word and many everyday words in English, as developers in India talk. Never Devanagari, never bookish Hindi.',
 };
-const HOW: Record<Style, string> = { story: 'hitesh', problem: 'piyush' };
+const HOW: Record<Style, string> = { story: 'hitesh', problem: 'piyush', soft: 'soft' };
+const PACE: Record<Style, string> = {
+  story: 'About 9 words on average.',
+  problem: 'About 7 words on average, every fourth one a question that you answer at once.',
+  soft: 'About 8 words on average, calm and warm, with commas where a person would breathe. Never excited.',
+};
 const cache = new Map<string, Promise<string>>();
 const file = (name: string): Promise<string> => cache.get(name) ?? cache.set(name, readFile(join(process.cwd(), 'teaching', name), 'utf8')).get(name)!;
 export type Lexicon = Record<Style, Record<Lang, string[]>> & { never: Partial<Record<Lang, string[]>> };
@@ -58,7 +63,7 @@ A short lesson does not need every point of that order. The first lesson of the 
 
 # How it sounds
 - Language: ${LANGUAGE[lang]}
-- Talk to one person. Short sentences. ${style === 'story' ? 'About 9 words on average.' : 'About 7 words on average, every fourth one a question that you answer at once.'}
+- Talk to one person. Short sentences. ${PACE[style]}
 - Small words this teacher likes: ${words[style][lang].join(', ')}. Use them where they come by themselves, not in every sentence.${words.never[lang] ? ` Never: ${words.never[lang]!.slice(0, 9).join(', ')}.` : ''}
 - Everything in "say" is spoken. No symbols, no brackets, no code, no web address there. Say code as a person would: "let second equals first", "app dot get".
 - No greeting, no "in this lesson", no praise, no big words (crucial, powerful, seamless), no dashes, no list of three adjectives. Do not repeat what you just said.
@@ -129,7 +134,7 @@ function show(b: Block): string {
 function example(style: Style, lang: Lang): object {
   const step = (name: string, story: boolean, fresh: boolean, uses: string[], en: string, hi: string, drawEn: string[], drawHi: string[]): object => ({ name, story, fresh, uses, say: lang === 'en' ? en : hi, draw: lang === 'en' ? drawEn : drawHi });
   const skipped = [{ block: 'b5', why: 'only a link to the next page' }];
-  if (style === 'story') {
+  if (style !== 'problem') {
     return {
       title: 'RAG',
       steps: [
