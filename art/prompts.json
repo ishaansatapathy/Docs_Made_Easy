@@ -118,6 +118,16 @@
    "prompt": "The first picture shows a young man as a doodle, the second is his photo. Draw him exactly like in the first picture (thick black quiff, strong straight eyebrows, light stubble, open sky blue #8FB8DE denim jacket over a white T-shirt), the same big bust: from the top of the hair down to the middle of the chest, both shoulders fully visible, cut off at the bottom by one straight horizontal line, head facing us. IMPORTANT: no pen, no stylus, no pencil, nothing in his hands in any frame. Head, shoulders and chest stay in exactly the same place in all frames.\nFrame 1: calm, slight smile, looking at us, arms down, no hands visible. Frame 2: one eyebrow up, mouth starts to open, arms down. Frame 3: talking, mouth open, one empty open hand comes up in front of the shoulder, palm up. Frame 4: talking, eyebrows up, one finger points straight up. Frame 5: thinking, thumb and finger at the chin, eyes look to the side. Frame 6: talking, mouth half open, both empty hands open in front of the chest. Frame 7: wide friendly grin, arms down. Frame 8: calm, slight smile, eyes closed for a blink, arms down."
   },
   {
+   "id": "soft-bust",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/piyush-bust.png"
+   ],
+   "prompt": "The picture shows the drawing style, the size and the place of a big bust in every cell. Draw ANOTHER person in exactly this style and size: an invented calm young Indian woman, a kind teacher who speaks softly. Black shoulder-length hair tucked behind one ear, soft eyebrows, round thin glasses, a flat mint green #8FCFAE hoodie with two white strings. She does not look like the man and wears no jacket. A big bust: from the top of the hair down to the middle of the chest, both shoulders fully visible, cut off at the bottom by one straight horizontal line, head facing us. Nothing in her hands in any frame. Head, shoulders and chest stay in exactly the same place in all frames.\nFrame 1: calm, slight smile, looking at us, arms down, no hands visible. Frame 2: talking, mouth a little open, arms down. Frame 3: talking, mouth open, one open hand comes up in front of the shoulder, palm up. Frame 4: talking, mouth half open, other shape, head tilted a little. Frame 5: thinking, eyes look to the side, lips closed. Frame 6: talking softly, eyebrows up, both open hands in front of the chest. Frame 7: warm smile. Frame 8: calm, slight smile, eyes closed for a breath, arms down."
+  },
+  {
    "id": "chai-pour",
    "style": "scene",
    "aspect": "16:9",
