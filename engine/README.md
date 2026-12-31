@@ -25,17 +25,14 @@ Reading docs takes no AI. Lessons, voices and answers cost money, so each is mad
 
 Nobody has to sign in. Whoever does finds their docs, their questions and how far they are on every device.
 
-- **Signing in** (`login`, `app/api/auth`): with Google or Claude, both by OpenID Connect with PKCE. The signature, the receiver, the time and the nonce of their note are checked. We never see a password. Claude tells us who somebody is, but it does not let us use their Claude plan: lessons still need a key.
-- **One person, many logins** (`accounts`): another company leads to the same account only if it makes sure that the address is theirs. An address that was given to somebody else does not open the old account.
+- **Signing in** (`login`, `app/api/auth`): with Google, by OpenID Connect with PKCE. The signature, the receiver, the time and the nonce of its note are checked. We never see a password.
+- **One person, many logins** (`accounts`): if we ever add a second company, it leads to the same account only if it makes sure that the address is theirs. An address that was given to somebody else does not open the old account.
 - **A visit** is a secret in a cookie that no script can read. The database only holds its fingerprint.
 - **Before signing in** everything stands in the browser, under a number that it has made up. At the first login it moves into the account (`lib/me`).
 - **Files** are only for those who uploaded them (`docFor`, `lessonFor` in `http`). For all others they are not there. When the last owner deletes theirs, the file goes with everything made from it.
 - **Voice credits** on the public site: only the people in `OWNER_EMAILS` may agree to them.
 
-To switch it on, make these two and put their numbers into `.env`:
-
-1. Google: https://console.cloud.google.com/auth/clients, a client of the type "Web application". Redirect address: `<our address>/api/auth/google/callback`
-2. Claude: https://platform.claude.com/customers/oauth-apps, "Sign in with Claude for individuals", a confidential client with a client secret. Redirect address: `<our address>/api/auth/claude/callback`. Until Anthropic has looked at the app, only its test users can sign in.
+To switch it on, make a client here and put its two numbers into `.env`: https://console.cloud.google.com/auth/clients, a client of the type "Web application". Redirect address: `<our address>/api/auth/google/callback`
 
 On this computer our address is `http://localhost:5180`.
 

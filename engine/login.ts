@@ -1,11 +1,10 @@
 // Signing in with a company that knows the person already. We never see a password: the company sends the person back to us with a note that only it can sign.
-// Both speak OpenID Connect, so one way fits all: https://developers.google.com/identity/openid-connect/openid-connect and https://platform.claude.com/docs/en/manage-claude/oauth-apps/sign-in-with-claude-flow
+// This is OpenID Connect, which many companies speak: https://developers.google.com/identity/openid-connect/openid-connect
 import * as oidc from 'openid-client';
 import type { Login } from './accounts';
 
 export const WAYS = {
   google: { name: 'Google', issuer: 'https://accounts.google.com', id: 'GOOGLE_ID', secret: 'GOOGLE_SECRET' },
-  claude: { name: 'Claude', issuer: 'https://identity.anthropic.com/users', id: 'CLAUDE_ID', secret: 'CLAUDE_SECRET' },
 } as const;
 export type Way = keyof typeof WAYS;
 export const isWay = (s: string): s is Way => Object.hasOwn(WAYS, s);
@@ -13,10 +12,10 @@ export const isWay = (s: string): s is Way => Object.hasOwn(WAYS, s);
 export const isOn = (way: Way): boolean => !!process.env[WAYS[way].id] && !!process.env[WAYS[way].secret];
 
 /** What has to be the same when the person comes back. It waits in a cookie of their browser. */
-export interface Trip { way: Way; state: string; nonce: string; verifier: string; /** The page they came from. */ to: string; /** Somebody who is signed in adds this way to their account. */ add?: boolean }
+export interface Trip { way: Way; state: string; nonce: string; verifier: string; /** The page they came from. */ to: string }
 
-const place = globalThis as { docsLogins?: Map<string, Promise<oidc.Configuration>> };
-const known = (place.docsLogins ??= new Map());
+// Kept in this file and not in globalThis: when .env changes the dev server loads openid-client again, and the new copy refuses what the old one made.
+const known = new Map<string, Promise<oidc.Configuration>>();
 /** The addresses of a company, asked for once. test: another address for its rules, and no encryption, for a company that a test plays. */
 function company(way: Way): Promise<oidc.Configuration> {
   const { issuer, id, secret } = WAYS[way];
@@ -33,9 +32,9 @@ function company(way: Way): Promise<oidc.Configuration> {
 const back = (site: string, way: Way): string => `${site}/api/auth/${way}/callback`;
 
 /** Where to send the person, and what to remember until they are back. */
-export async function leave(way: Way, site: string, to: string, add = false): Promise<{ url: URL; trip: Trip }> {
+export async function leave(way: Way, site: string, to: string): Promise<{ url: URL; trip: Trip }> {
   const config = await company(way);
-  const trip: Trip = { way, state: oidc.randomState(), nonce: oidc.randomNonce(), verifier: oidc.randomPKCECodeVerifier(), to, ...(add ? { add } : {}) };
+  const trip: Trip = { way, state: oidc.randomState(), nonce: oidc.randomNonce(), verifier: oidc.randomPKCECodeVerifier(), to };
   const url = oidc.buildAuthorizationUrl(config, {
     redirect_uri: back(site, way), scope: 'openid email profile', state: trip.state, nonce: trip.nonce, code_challenge: await oidc.calculatePKCECodeChallenge(trip.verifier), code_challenge_method: 'S256',
     // Many people have a private and a work account. Google would take the last one without a word.

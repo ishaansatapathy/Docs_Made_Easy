@@ -84,5 +84,7 @@ test('the trip ends on one of our own pages', () => {
 });
 test('a way without keys is off', () => {
   assert.equal(isOn('google'), true);
-  assert.equal(isOn('claude'), !!process.env.CLAUDE_ID);
+  process.env.GOOGLE_SECRET = '';
+  assert.equal(isOn('google'), false);
+  process.env.GOOGLE_SECRET = 'secret';
 });

@@ -3,7 +3,7 @@ import { allow, cookie, personOf, readCookie, reply, siteOf, visitCookie } from 
 import { arrive, ownPage, type Trip } from '@/engine/login';
 import { store } from '@/engine/store';
 
-/** The person comes back from Google or Claude. */
+/** The person comes back from Google. */
 export function GET(req: NextRequest, ctx: RouteContext<'/api/auth/[way]/callback'>): Promise<Response> {
   return reply(req, async () => {
     const site = siteOf(req);
@@ -24,9 +24,7 @@ export function GET(req: NextRequest, ctx: RouteContext<'/api/auth/[way]/callbac
       await allow(req, 'login');
       const login = await arrive(trip, site, req.nextUrl.search);
       const now = await personOf(req);
-      const person = await store().people.enter(login, trip.add ? now : undefined);
-      // This login is somebody else's account already. Nobody is moved there without a word.
-      if (trip.add && now && person.id !== now) return end('taken');
+      const person = await store().people.enter(login);
       if (person.id !== now) headers.append('set-cookie', visitCookie(req, await store().people.visit(person.id)));
       return end();
     } catch (e) {
