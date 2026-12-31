@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { after, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { answer, answered, answerId } from '@/engine/doubt';
-import { aiOf, fail, lessonFor, reply, Wish } from '@/engine/http';
+import { aiOf, appFor, fail, lessonFor, placeFor, reply, Wish } from '@/engine/http';
 import { running, start } from '@/engine/jobs';
 import { store, type TalkRow } from '@/engine/store';
 import { follow } from '@/engine/voice';
@@ -19,10 +19,17 @@ export function POST(req: NextRequest, ctx: RouteContext<'/api/docs/[id]/ask'>):
     const shared = await answerId(store(), { question, lesson, style, lang });
     await store().count('answer asked');
     if (running(shared) || (await answered(store(), shared, { style, lang }))) return Response.json({ id: shared });
+    const place = await placeFor(req, lesson.doc);
+    const app = await appFor(req);
+    if (app) {
+      const own = `doubt-${randomUUID()}`;
+      await store().people.wishes.ask(app.who, { id: own, style, lang, lesson: from, doc: lesson.doc, question });
+      return Response.json({ id: own });
+    }
     const ai = await aiOf(req);
     const id = trusted(ai) ? shared : `doubt-${randomUUID()}`;
     let done: TalkRow | undefined;
-    const work = start(id, async (say) => (done = await answer(store(), { id, question, lesson, style, lang }, ai, say))).then(() => (done ? follow(store(), done, ai) : undefined));
+    const work = start(id, async (say) => (done = await answer(store(), { id, question, lesson, style, lang }, ai, say))).then(() => place(done)).then(() => (done ? follow(store(), done, ai) : undefined));
     after(() => work);
     return Response.json({ id });
   });

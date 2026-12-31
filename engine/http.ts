@@ -30,6 +30,7 @@ export async function reply(req: NextRequest, work: () => Promise<Response>): Pr
   } catch (e) {
     if (e instanceof Refused) return fail(422, e.message);
     if (e instanceof TooMuch) return Response.json({ error: e.message, kind: 'busy' }, { status: 429, headers: { 'retry-after': String(e.seconds) } });
+    if (e instanceof PlanError) return fail({ login: 401, plan: 402, pay: 503 }[e.kind], e.message, e.kind);
     if (e instanceof AiError) return fail(e.kind === 'busy' ? 503 : 422, e.message, e.kind);
     if (e instanceof z.ZodError || e instanceof SyntaxError) return fail(400, 'Something is missing in this request.');
     // The same number stands in the answer and in the log, so a report of a reader leads to the right line.
@@ -136,6 +137,8 @@ export async function personOf(req: NextRequest): Promise<string | undefined> {
   const secret = readCookie(req, 'visit');
   return secret ? store().people.visitor(secret) : undefined;
 }
+/** The person, their apps, and how many docs they may have. */
+export const meOf = (id: string) => Promise.all([store().people.person(id), store().people.passes.list(id), selling() ? roomOf(store(), id) : undefined]);
 /** The number that a browser has made up for somebody who has not signed in. */
 export const browserOf = (req: NextRequest): string | undefined => /^[\w-]{16,40}$/.exec(req.headers.get('x-reader') ?? '')?.[0];
 /** Which reader this is: the person who has signed in, else the number of their browser. It decides who gets the lessons that are not good enough for all, and who may open a file. */
@@ -156,15 +159,39 @@ export async function maySpend(req: NextRequest): Promise<boolean> {
 
 export const isFile = (doc: DocRow): boolean => !/^https?:/.test(doc.url);
 /** The docs, if this reader may see them. What stands on the web is for everybody. A file is only for those who gave it to us, for all others it is not there. */
-export async function docFor(req: NextRequest, id: string): Promise<DocRow | undefined> {
+export async function docOf(reader: string, id: string): Promise<DocRow | undefined> {
   const doc = await store().doc(id);
-  return doc && (!isFile(doc) || (await store().people.owns(id, await readerOf(req)))) ? doc : undefined;
+  return doc && (!isFile(doc) || (await store().people.owns(id, reader))) ? doc : undefined;
 }
+export const docFor = async (req: NextRequest, id: string): Promise<DocRow | undefined> => docOf(await readerOf(req), id);
 export async function lessonFor(req: NextRequest, id: string): Promise<LessonRow | undefined> {
   const lesson = await store().lesson(id);
   return lesson && (await docFor(req, lesson.doc)) ? lesson : undefined;
 }
-/** The person's own key comes with every request. It is used for this request only: never saved, never logged. Without one it is our key, so many times a day. */
+/** Stands before something new is written from these docs: is there a place for them? Gives back what takes the place, for the moment when it is written. */
+export async function placeFor(req: NextRequest, doc: string): Promise<(done?: TalkRow) => Promise<void>> {
+  if (!selling()) return async () => undefined;
+  const who = await personOf(req);
+  if (!who) throw new PlanError('Sign in to have lessons made. Your first docs are free.', 'login');
+  const { plans } = store().people;
+  await plans.check(who, doc, testing());
+  return async (done) => void (done?.state === 'ready' && (await plans.take(who, doc, testing())));
+}
+/** The app that this person has connected, if they did not choose an AI with a key. Then it writes, and not we. */
+export async function appFor(req: NextRequest): Promise<{ who: string; app: string } | undefined> {
+  const who = req.headers.has('x-ai-company') ? undefined : await personOf(req);
+  const [first] = who ? await store().people.passes.list(who) : [];
+  return first && { who: who!, app: first.app };
+}
+/** Whether this waits for the app of the person, and what their page shows about it. */
+export async function askedOf(who: string, w: Pick<WishRow, 'id' | 'style' | 'lang'>): Promise<{ wish?: WishRow; say?: { state: 'asked'; app: string; step: WishState; listens: boolean } }> {
+  const { wishes, passes } = store().people;
+  const found = await wishes.get(who, w);
+  if (!found) return {};
+  const [[app], listens] = await Promise.all([passes.list(who), wishes.listens(who)]);
+  return app ? { wish: found, say: { state: 'asked', app: app.app, step: found.state, listens } } : {};
+}
+/** The AI is always the person's own. Its key comes with every request and is used for this request only: never saved, never logged. */
 export async function aiOf(req: NextRequest): Promise<Ai> {
   await allow(req, 'write');
   const company = req.headers.get('x-ai-company');
