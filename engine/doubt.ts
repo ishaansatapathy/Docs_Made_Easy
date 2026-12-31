@@ -1,11 +1,11 @@
 // A question of the learner. The places in the docs that fit it are looked up, and the answer is a very short lesson from these places only.
 import type { Lang, Style } from '../lib/class/types';
 import { AiError, type Ai } from './ai';
-import type { Piece } from './prompt';
+import type { Piece, Place } from './prompt';
 import { hash, type LessonRow, type SectionRow, type Store, type TalkRow } from './store';
 import { terms } from './check';
 import { plain, weight } from './types';
-import { good, piecesOf, spent, writeLesson, type Progress, type Written } from './write';
+import { good, piecesOf, receive, spent, writeLesson, type Progress, type Written } from './write';
 
 /** The writer gets at most so many words of the docs. */
 const MOST = 1100;
@@ -49,18 +49,26 @@ export async function answered(store: Store, id: string, { style, lang }: Pick<D
   return row?.state === 'ready' && good(row.talk as Written);
 }
 
+/** What an answer is made from. */
+export async function material(store: Store, d: Pick<Doubt, 'question' | 'lesson'>): Promise<{ pieces: Piece[]; place: Place }> {
+  const [doc, own, found] = await Promise.all([store.doc(d.lesson.doc), piecesOf(store, d.lesson), store.search(d.lesson.doc, d.question, 5)]);
+  return { pieces: gather(own, found), place: { docs: doc?.title ?? '', chapter: '', title: d.question, kind: 'doubt', nr: 1, of: 1, before: [d.lesson.title] } };
+}
+/** Adds the question, and where in the docs the answer stands. */
+function dressed(talk: Written, pieces: Piece[], d: Pick<Doubt, 'question' | 'lesson'>): Answered {
+  const used = new Set(talk.pieces.filter((p) => p.steps.length).map((p) => p.id));
+  const sources = new Map<string, string>();
+  for (const p of pieces) if (used.has(p.id)) sources.set(`${p.page}${p.anchor ? `#${p.anchor}` : ''}`, p.path.slice(-2).join(', '));
+  return { ...talk, doc: d.lesson.doc, question: d.question, sources: [...sources].map(([url, title]) => ({ title, url })).slice(0, 4) };
+}
+
 export async function answer(store: Store, d: Doubt, ai: Ai, onProgress?: (p: Progress) => void): Promise<TalkRow> {
   const row = { lesson: d.id, lang: d.lang, style: d.style, hash: '', model: ai.model, made: Date.now() };
   let done: TalkRow;
   try {
-    const [doc, own, found] = await Promise.all([store.doc(d.lesson.doc), piecesOf(store, d.lesson), store.search(d.lesson.doc, d.question, 5)]);
-    const pieces = gather(own, found);
-    const talk = await writeLesson({ ai, pieces, place: { docs: doc?.title ?? '', chapter: '', title: d.question, kind: 'doubt', nr: 1, of: 1, before: [d.lesson.title] }, style: d.style, lang: d.lang, ...(onProgress ? { onProgress } : {}) });
-    const used = new Set(talk.pieces.filter((p) => p.steps.length).map((p) => p.id));
-    const sources = new Map<string, string>();
-    for (const p of pieces) if (used.has(p.id)) sources.set(`${p.page}${p.anchor ? `#${p.anchor}` : ''}`, p.path.slice(-2).join(', '));
-    const answered: Answered = { ...talk, doc: d.lesson.doc, question: d.question, sources: [...sources].map(([url, title]) => ({ title, url })).slice(0, 4) };
-    done = { ...row, state: 'ready', talk: answered };
+    const { pieces, place } = await material(store, d);
+    const talk = await writeLesson({ ai, pieces, place, style: d.style, lang: d.lang, ...(onProgress ? { onProgress } : {}) });
+    done = { ...row, state: 'ready', talk: dressed(talk, pieces, d) };
     await spent(store, 'answer', talk);
   } catch (e) {
     if (!(e instanceof AiError)) console.error('[engine] doubt', e);
@@ -68,6 +76,12 @@ export async function answer(store: Store, d: Doubt, ai: Ai, onProgress?: (p: Pr
   }
   await store.saveTalk(done);
   return done;
+}
+/** Takes an answer that somebody's own app has written. It is only for them: nobody else knows its name. */
+export async function answerIn(store: Store, d: Doubt, given: unknown, fix: boolean): Promise<{ talk: Written; letter?: string }> {
+  const [{ pieces, place }, old] = await Promise.all([material(store, d), store.talk(d.id, d.lang, d.style)]);
+  const before = old?.state === 'ready' ? { before: old.talk as Written } : {};
+  return receive(store, { row: { lesson: d.id, lang: d.lang, style: d.style, hash: '' }, pieces, place, given, fix, ...before, dress: (t) => dressed(t, pieces, d) });
 }
 /** What was found comes first, then the lesson itself, until it is enough. */
 function gather(own: Piece[], found: SectionRow[]): Piece[] {

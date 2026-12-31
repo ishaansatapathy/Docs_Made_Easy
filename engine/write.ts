@@ -3,6 +3,7 @@ import type { Lang, Lesson, Style, Timing } from '../lib/class/types';
 import { AiError, type Ai, type Turn } from './ai';
 import { badness, check, terms, unseen, type Problem, type Proof } from './check';
 import { compose, LOOK, type Drawn } from './layout';
+import { Refused } from './net';
 import { length, lexicon, linesOf, rules, task, type Piece, type Place } from './prompt';
 import { ownName, type LessonRow, type Store, type TalkRow } from './store';
 import { symbols } from './symbols';
@@ -92,18 +93,49 @@ const troublesOf = (d: Drawn): Problem[] => d.troubles.map((t) => ({ what: `${ON
 /** What a drawing changes in a saved lesson. */
 const laid = ({ lesson }: Drawn, lang: Lang): Pick<Written, 'lesson' | 'time' | 'look'> => ({ lesson, time: draft(lesson, lang), look: LOOK });
 
-export async function writeLesson(o: { ai: Ai; pieces: Piece[]; place: Place; style: Style; lang: Lang; onProgress?: (p: Progress) => void; signal?: AbortSignal }): Promise<Written> {
-  const { ai, pieces, place, style, lang } = o;
+/** A lesson after the check. */
+interface Judged { talk: Talk; proof: Proof; bad: number }
+/** Reads what a writer gives back: puts small slips right, checks the rest, and hands it to the board. */
+async function editor({ pieces, place, style, lang }: { pieces: Piece[]; place: Place; style: Style; lang: Lang }) {
   const [system, words] = [await rules(style, lang), await lexicon()];
+  const [example, source] = [drawnIn(system), textOf(pieces)];
+  const isCode = (id: string): boolean => pieces.some((p) => p.id === id && p.block.kind === 'code');
+  return {
+    system,
+    judge(given: Talk): Judged {
+      // The first board is always a new one.
+      const talk = { ...given, steps: mend(foreign(once(given.steps.filter((s) => s.say)), example, source).map((s, i) => (i ? s : { ...s, fresh: false })), isCode) };
+      const proof = check(talk, pieces, place, style, lang, words);
+      return { talk, proof, bad: badness(proof) };
+    },
+    finish({ talk: best, proof }: Judged, tries: number, tokens: Written['tokens']): Written {
+      // Nobody can follow code that is only talked about. If the writer has forgotten it to the end, it stands on the board when its step begins.
+      const forgotten = place.kind === 'doubt' ? [] : unseen(best, pieces, proof.taught);
+      const talk = { ...best, steps: best.steps.map((s, i) => ({ ...s, draw: [...forgotten.flatMap((p) => (proof.taught[p.id]![0] === i ? [{ do: 'code' as const, at: 0, id: p.id, block: p.id }] : [])), ...s.draw] })) };
+      const drawn = draw(talk, pieces, place.docs, style);
+      const why = new Map(proof.skipped.map((s) => [s.block, s.why]));
+      return {
+        title: talk.title, ...laid(drawn, lang), talk,
+        pieces: pieces.filter((p) => p.block.kind !== 'image').map((p) => ({ id: p.id, steps: proof.taught[p.id] ?? [], ...(why.has(p.id) ? { why: why.get(p.id)! } : proof.taught[p.id] ? {} : { why: weight(p.block) < 4 ? 'Nothing to learn in it.' : 'Not taught. Read it in the docs.' }) })),
+        left: [...proof.problems, ...troublesOf(drawn)], tries, tokens,
+      };
+    },
+  };
+}
+/** Small things alone are not worth one more round. */
+const enough = ({ proof, bad }: Judged): boolean => !proof.problems.some((p) => p.hard) && bad < 4;
+/** What the writer hears about the lesson. */
+const letter = ({ proof }: Judged): string => `An editor has checked your lesson. Correct only these points:\n${list(proof.problems.slice(0, 14))}\n\nGive back only the steps that change, complete, each with its number "nr". A new step after step 3 gets the number 3.5. A step with an empty "say" is taken out. Keep what is good. "skipped" is the whole list as it is at the end.`;
+
+export async function writeLesson(o: { ai: Ai; pieces: Piece[]; place: Place; style: Style; lang: Lang; onProgress?: (p: Progress) => void; signal?: AbortSignal }): Promise<Written> {
+  const { ai, pieces, place } = o;
+  const { system, judge, finish } = await editor(o);
   const turns: Turn[] = [{ who: 'person', text: task(place, pieces) }];
   const tokens = { read: 0, wrote: 0 };
-  let best: { talk: Talk; proof: Proof; bad: number } | undefined;
+  let best: Judged | undefined;
   let now: Talk | undefined;
   let tries = 0;
   const signal = o.signal ? { signal: o.signal } : {};
-  const example = drawnIn(system);
-  const source = textOf(pieces);
-  const isCode = (id: string): boolean => pieces.some((p) => p.id === id && p.block.kind === 'code');
   const most = rounds(ai);
   for (let round = 0; round <= most; round++) {
     const fixing = !!now;
@@ -128,30 +160,52 @@ export async function writeLesson(o: { ai: Ai; pieces: Piece[]; place: Place; st
       }
       now = { ...talk.data, steps: shorter(talk.data, length(pieces, place.kind)[1]) };
     }
-    // The first board is always a new one.
-    now = { ...now, steps: mend(foreign(once(now.steps.filter((s) => s.say)), example, source).map((s, i) => (i ? s : { ...s, fresh: false })), isCode) };
-    const proof = check(now, pieces, place, style, lang, words);
-    const bad = badness(proof);
-    if (!best || bad <= best.bad) best = { talk: now, proof, bad };
-    // Small things alone are not worth a long wait.
-    if (!proof.problems.some((p) => p.hard) && bad < 4) break;
-    turns.splice(1, turns.length, { who: 'ai', text: own(now) }, {
-      who: 'person',
-      text: `An editor has checked your lesson. Correct only these points:\n${list(proof.problems.slice(0, 14))}\n\nGive back only the steps that change, complete, each with its number "nr". A new step after step 3 gets the number 3.5. A step with an empty "say" is taken out. Keep what is good. "skipped" is the whole list as it is at the end.`,
-    });
+    const judged = judge(now);
+    now = judged.talk;
+    if (!best || judged.bad <= best.bad) best = judged;
+    if (enough(judged)) break;
+    turns.splice(1, turns.length, { who: 'ai', text: own(now) }, { who: 'person', text: letter(judged) });
   }
   if (!best) throw new AiError('The AI did not give back a lesson. Try again, or choose a bigger model.', 'broken');
-  const { proof } = best;
-  // Nobody can follow code that is only talked about. If the writer has forgotten it to the end, it stands on the board when its step begins.
-  const forgotten = place.kind === 'doubt' ? [] : unseen(best.talk, pieces, proof.taught);
-  const talk = { ...best.talk, steps: best.talk.steps.map((s, i) => ({ ...s, draw: [...forgotten.flatMap((p) => (proof.taught[p.id]![0] === i ? [{ do: 'code' as const, at: 0, id: p.id, block: p.id }] : [])), ...s.draw] })) };
-  const drawn = draw(talk, pieces, place.docs, style);
-  const why = new Map(proof.skipped.map((s) => [s.block, s.why]));
-  return {
-    title: talk.title, ...laid(drawn, lang), talk,
-    pieces: pieces.filter((p) => p.block.kind !== 'image').map((p) => ({ id: p.id, steps: proof.taught[p.id] ?? [], ...(why.has(p.id) ? { why: why.get(p.id)! } : proof.taught[p.id] ? {} : { why: weight(p.block) < 4 ? 'Nothing to learn in it.' : 'Not taught. Read it in the docs.' }) })),
-    left: [...proof.problems, ...troublesOf(drawn)], tries, tokens,
-  };
+  return finish(best, tries, tokens);
+}
+
+/** So often somebody's own AI hears what is still wrong. */
+const HEARD = 3;
+/** As the writer wrote it, without what was put right or added here. */
+const asWritten = (t: Talk): Talk => Talk.parse({ ...t, steps: t.steps.map((s) => ({ ...s, draw: s.raw })) });
+/**
+ * Takes a lesson that somebody's own AI has written outside of here, in an app that is connected to us. given: the whole lesson, or with fix only the steps that it has corrected.
+ * It goes through the same check and onto the same board. But nobody can prove which AI has written it, so only this reader gets it.
+ * Gives back what should still be corrected, if anything. Without a talk everybody has this lesson already.
+ */
+export async function handIn(store: Store, lesson: LessonRow, style: Style, lang: Lang, reader: string, given: unknown, fix = false): Promise<{ talk?: Written; letter?: string }> {
+  const [all, old] = await Promise.all([store.talk(lesson.id, lang, style), store.talk(ownName(lesson.id, reader), lang, style)]);
+  if (all?.state === 'ready' && all.hash === lesson.hash) return {};
+  const [pieces, place] = await Promise.all([piecesOf(store, lesson), placeOf(store, lesson)]);
+  const before = old?.state === 'ready' && old.hash === lesson.hash ? (old.talk as Written) : undefined;
+  return receive(store, { row: { lesson: ownName(lesson.id, reader), lang, style, hash: lesson.hash }, pieces, place, given, fix, ...(before ? { before } : {}) });
+}
+/** Checks what an app has handed in, puts it on the board and saves it. before: the try before this one. dress: what else belongs to it. */
+export async function receive(store: Store, { row, pieces, place, given, fix, before, dress = (t) => t }: { row: { lesson: string; lang: Lang; style: Style; hash: string }; pieces: Piece[]; place: Place; given: unknown; fix: boolean; before?: Written; dress?: (t: Written) => Written }): Promise<{ talk: Written; letter?: string }> {
+  const { lang, style } = row;
+  if (fix && !before) throw new Refused('There is no lesson yet that could be corrected. Hand in the whole lesson first.');
+  const { judge, finish } = await editor({ pieces, place, style, lang });
+  let best: Judged;
+  if (fix) {
+    const was = asWritten(before!.talk);
+    const [a, b] = [judge(was), judge(merge(was, Fix.parse(given)))];
+    best = b.bad <= a.bad ? b : a;
+  } else {
+    const talk = Talk.parse(given);
+    best = judge({ ...talk, steps: shorter(talk, length(pieces, place.kind)[1]) });
+  }
+  const tries = fix ? before!.tries + 1 : 1;
+  const talk = dress(finish(best, tries, { read: 0, wrote: 0 }));
+  await store.saveTalk({ ...row, state: 'ready', model: 'connector', made: Date.now(), talk });
+  await store.count(fix ? 'lesson corrected by a connected app' : 'lesson written by a connected app');
+  if (enough(best) || tries >= HEARD) return { talk };
+  return { talk, letter: `The steps are now: ${best.talk.steps.map((s, i) => `${i + 1} ${s.name}`).join(', ')}.\n${letter(best)}` };
 }
 const flat = (t: string): string => wordsOf(t).map(bare).join(' ');
 /** Small models begin a step with the sentences of the step before. Said once is enough. */
