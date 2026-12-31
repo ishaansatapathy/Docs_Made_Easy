@@ -641,6 +641,14 @@ button.course__up::before { content: '←'; margin-right: 0.45rem; }
 .claude-button svg { flex: none; width: calc(20em / 14); height: calc(20em / 14); }
 .claude-button path { fill: #D97757; stroke: none; }
 /* https://developers.google.com/identity/branding-guidelines */
+.connect ol, .connect ul { display: grid; gap: 0.7rem; margin: 1rem 0; padding-left: 1.4rem; }
+.connect ol { list-style: decimal; }
+.connect ul { list-style: disc; }
+.connect code { padding: 0.15em 0.4em; border-radius: 6px; background: #f3f0ea; font-size: 0.92em; overflow-wrap: anywhere; }
+.connect__end { display: grid; justify-items: start; gap: 1rem; margin-top: 1.6rem; }
+.connect__end > div { display: flex; gap: 0.7rem; }
+.copy { display: flex; align-items: baseline; gap: 0.8rem; margin-top: 0.45rem; }
+.copy code { padding: 0.5em 0.7em; }
 .google-button { display: inline-flex; align-items: center; justify-content: center; gap: 0.7em; min-height: calc(40em / 14); padding: calc(8em / 14) calc(12em / 14); border: 1px solid #747775; border-radius: calc(8em / 14); background: #fff; color: #1f1f1f; font: 500 1rem/1.4286 Roboto, "Segoe UI", system-ui, Arial, sans-serif; text-decoration: none; }
 .google-button:hover { background: #f7f8f8; }
 .google-button svg { flex: none; width: calc(20em / 14); height: calc(20em / 14); }
