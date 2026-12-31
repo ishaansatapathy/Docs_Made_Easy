@@ -15,10 +15,10 @@ const FPS = 8;
 const START = [1, 2, 2, 3, 4, 5, 3, 4, 5, 3, 4, 5, 6, 6, 7, 7];
 const GO_ON = Array.from({ length: 20 }, (_, i) => 3 + (i % 3));
 
-/** Both keys start the same engine. Each one makes a different lesson, so it does not look like one film twice. */
+/** Both ways start the same engine. Each one makes a different lesson, so it does not look like one film twice. */
 const KEYS = [
   { name: 'Your key', text: 'From any AI provider you already use.', color: COLOR.coral, lesson: ['request', 'middleware', 'like a guard!'] },
-  { name: 'Our key', text: 'No account anywhere? Start with ours.', color: COLOR.mint, lesson: ['image', 'container', 'recipe, then the dish'] },
+  { name: 'Your AI app', text: 'No key? Connect the app you already have.', color: COLOR.mint, lesson: ['image', 'container', 'recipe, then the dish'] },
 ] as const;
 
 /** A key lying on its side: the ring on the left, the teeth on the right. Drawn for 150 by 64. */
@@ -30,7 +30,7 @@ const keyShape = (color: string): Draw => (rc, w, _h, seed) => {
 };
 const plank: Draw = (rc, w, h, seed) => [rc.rectangle(3, 3, w - 6, h - 6, { seed, stroke: INK, strokeWidth: 3, roughness: 1.2, bowing: 0.6, fill: COLOR.sun, fillStyle: 'solid' })];
 
-/** Our engine does the work. Whose AI key starts it makes no difference. */
+/** Our engine does the work, and the AI of the person writes. */
 export function Keys() {
   const root = useRef<HTMLElement>(null);
   const engine = useRef<HTMLDivElement>(null);
@@ -138,8 +138,8 @@ export function Keys() {
     <section className="keys" ref={root}>
       <div className="wrap">
         <div className="keys__head">
-          <Heading>Your AI key, or ours.</Heading>
-          <p className="lede">Our engine reads the docs and builds the lessons. It needs an AI key to run, so plug in your own or use ours.</p>
+          <Heading>Bring your own AI.</Heading>
+          <p className="lede">Our engine reads the docs, checks every lesson and draws the board. The AI you already have does the writing.</p>
         </div>
         <div className="keys__line">
           <div className="keys__rack">
