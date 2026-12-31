@@ -7,7 +7,8 @@ A link or a file goes in, lessons come out: a voice that explains, and a board t
 3. **Write** (`prompt`, `ai`, `talk`, `write`): an AI gets the blocks of one lesson and one way of teaching from `teaching/`. It gives back what is said, and for every step a list of what is drawn.
 4. **Check** (`check`): plain rules, no AI. Is every block taught? Is every number and name from the docs? Can it be spoken and drawn? Mistakes go back to the writer, two times at most.
 5. **Draw** (`layout`, `widths`, `timing`): our own code finds the places, so nothing lies on something else. Everything appears on the word that names it.
-6. **Speak** (`voice`): recorded only if somebody has said yes, once for all lessons of the docs. That answer is a total of credits (`voices` in the database), and it is never crossed.
+6. **Speak** (`voice`): our own voices speak it for nothing, whenever somebody has turned the voice on. They run as a program of their own (`VOICE_URL`, the voice lab on this computer while we build), because they need a graphics card. It writes short names the way they are spoken (C, CLI, C++), speaks all sentences at once, listens to itself, says again what came out wrong, and gives the time of every word. If it does not run, there is no voice, and nothing is bought instead.
+   Without `VOICE_URL` ElevenLabs speaks. That costs credits: recorded only if somebody has said yes, to this one lesson or to all lessons of the docs. Both show the credits first, and that number is never crossed. The total for docs stands in `voices` in the database.
 7. **Answer** (`doubt`): a question is looked up in the docs, and the answer is a short lesson from these places, with links to them.
 
 ## What is shared
@@ -125,11 +126,10 @@ One server and one file are enough for the start. For more servers these parts h
 
 ## Settings
 
-They stand in `.env`, see `.env.example`. A person can always use their own AI key on the page instead. It stays in their browser and is never saved here.
+They stand in `.env`, see `.env.example`. There is no AI key of ours: everybody brings their own AI, with a key or with a connected app. A key stays in the browser and is never saved here. In development Ollama on this computer can be chosen too.
 
-- `AI_COMPANY`: `openai`, `google`, `anthropic`, `openrouter` or `ollama`. Without it there is no "our key" online. In development it is `ollama`, on this computer.
-- `AI_KEY`, `AI_MODEL`: the key, and another model than the usual one of this company. With `google` and no `AI_KEY`, `GEMINI_API_KEY` is used.
-- `AI_PER_DAY`: how many lessons and answers our key writes on one day
+- `VOICE_SOFT`, `VOICE_SOFT_EN`: who speaks the soft lessons. Without it they are silent.
+- `VOICE_URL`: where our own voices run. An empty value turns them off.
 - `VOICE_PER_DAY`: how many voice credits may be spent on one day. Online nothing is recorded without it.
 - `SITE`: our own address online, like `https://example.com`. Logins come back there.
 - `ENGINE_DATA`: the folder for the database and the recordings, else `data/`
