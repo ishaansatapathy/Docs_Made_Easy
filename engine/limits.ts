@@ -36,8 +36,6 @@ const RATES = {
   /** Writes a lesson or an answer. Whoever learns fast needs one a minute, and one ahead. */
   write: [20, 90],
   voice: [20, 90],
-  /** With our key. One visitor must not use up what everybody shares on one day. */
-  ours: [15, 2],
   /** Tries an AI key. Stolen keys are tried in long lists. */
   key: [10, 30],
   /** Signs in. */

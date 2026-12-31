@@ -1,12 +1,11 @@
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
-import { AiError, COMPANIES, isCompany, models, ours } from '@/engine/ai';
+import { AiError, COMPANIES, isCompany, models } from '@/engine/ai';
 import { allow, LOCAL, reply } from '@/engine/http';
 
-/** Which AIs a person can choose, and whether there is a key of ours. */
+/** Which AIs a person can choose. */
 export function GET(req: NextRequest): Promise<Response> {
   return reply(req, async () => Response.json({
-    ours: !!ours(),
     companies: Object.entries(COMPANIES).filter(([id]) => id !== 'ollama' || LOCAL).map(([id, c]) => ({ id, name: c.name, model: c.model })),
   }));
 }

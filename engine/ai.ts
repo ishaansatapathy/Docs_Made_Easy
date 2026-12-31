@@ -73,24 +73,6 @@ async function limited<T>(company: Company, q: Ask, work: (signal: AbortSignal) 
     throw e;
   }
 }
-/** Asks the second AI if the first one is busy or has no credits left. */
-export const either = (first: Ai, second: Ai): Ai => ({ ...first, ask: (q) => first.ask(q).catch((e: unknown) => {
-  if (e instanceof AiError && (e.kind === 'busy' || e.kind === 'key')) return second.ask(q);
-  throw e;
-}) });
-/** Our own key, if there is one in the settings of the server. While we build, the AI on this computer takes its place. */
-export function ours(): Ai | undefined {
-  // An empty line in .env means: not set.
-  const { AI_MODEL, GEMINI_API_KEY } = process.env;
-  const AI_COMPANY = process.env.AI_COMPANY || (process.env.NODE_ENV === 'development' ? 'ollama' : '');
-  // The key that already draws our pictures is only used for lessons if AI_COMPANY says so.
-  const key = process.env.AI_KEY || (AI_COMPANY === 'google' && GEMINI_API_KEY) || '';
-  if (!isCompany(AI_COMPANY) || !(key || AI_COMPANY === 'ollama')) return undefined;
-  const first = ai(AI_COMPANY, key, AI_MODEL || undefined);
-  const { AI2_COMPANY, AI2_KEY, AI2_MODEL } = process.env;
-  return isCompany(AI2_COMPANY) && AI2_KEY ? either(first, ai(AI2_COMPANY, AI2_KEY, AI2_MODEL || undefined)) : first;
-}
-
 /** What a status means for the person. */
 function failed(company: Company, status: number, said: string): AiError {
   const why = said.replace(/\s+/g, ' ').trim().slice(0, 200);

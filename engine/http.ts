@@ -4,8 +4,8 @@ import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { STYLE_IDS } from '../lib/class/types';
 import { DAYS } from './accounts';
-import { ai, AiError, isCompany, ours, type Ai } from './ai';
-import { take, TooMuch, visitor, type Work } from './limits';
+import { ai, AiError, isCompany, type Ai } from './ai';
+import { line, take, TooMuch, visitor, type Work } from './limits';
 import { Refused } from './net';
 import { hash, store, type DocRow, type LessonRow } from './store';
 
@@ -42,7 +42,7 @@ export type Wish = z.infer<typeof Wish>;
 export const wish = (req: NextRequest): Wish => Wish.parse({ style: req.nextUrl.searchParams.get('style'), lang: req.nextUrl.searchParams.get('lang') });
 
 /** The AI on the computer of the server is only for us, while we build. */
-export const LOCAL = process.env.NODE_ENV === 'development' || process.env.AI_COMPANY === 'ollama';
+export const LOCAL = process.env.NODE_ENV === 'development';
 /** Our own address, as the world sees it. Behind a proxy this program cannot know it, so SITE says it. */
 export const siteOf = (req: NextRequest): string => (process.env.SITE ? new URL(process.env.SITE).origin : req.nextUrl.origin);
 const secure = (req: NextRequest): boolean => siteOf(req).startsWith('https:');
@@ -90,13 +90,7 @@ export async function lessonFor(req: NextRequest, id: string): Promise<LessonRow
 export async function aiOf(req: NextRequest): Promise<Ai> {
   await allow(req, 'write');
   const company = req.headers.get('x-ai-company');
-  if (company) {
-    if (!isCompany(company) || (company === 'ollama' && !LOCAL)) throw new AiError('We do not know this AI.', 'key');
-    return ai(company, req.headers.get('x-ai-key') ?? '', req.headers.get('x-ai-model') ?? '');
-  }
-  const own = ours();
-  if (!own) throw new AiError('Choose an AI first.', 'key');
-  await allow(req, 'ours');
-  if (own.company !== 'ollama' && (await store().count('our key')) > Number(process.env.AI_PER_DAY || 100)) throw new AiError('Our key has done enough for today. Use your own, or come back tomorrow.', 'key');
-  return own;
+  if (!company) throw new AiError('Choose the AI that writes your lessons.', 'key');
+  if (!isCompany(company) || (company === 'ollama' && !LOCAL)) throw new AiError('We do not know this AI.', 'key');
+  return ai(company, req.headers.get('x-ai-key') ?? '', req.headers.get('x-ai-model') ?? '');
 }
