@@ -595,20 +595,6 @@ button.course__up::before { content: '←'; margin-right: 0.45rem; }
 .voice__stop { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; font-weight: 600; }
 .voice__stop input { width: 9rem; min-height: 46px; padding: 0 0.9rem; border: 2px solid #8b867e; border-radius: 12px; background: #fff; font: inherit; }
 
-.start { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 1.1rem; padding-top: clamp(3rem, 12vh, 8rem); }
-.start .link { width: 100%; }
-.start { position: relative; }
-.start__figure { position: absolute; right: 0; top: clamp(3rem, 11vh, 7rem); width: min(34vw, 27rem); }
-.start__file { margin-top: -0.6rem; cursor: pointer; }
-.start__file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.start__file:has(:focus-visible) { outline: 3px solid var(--sky); outline-offset: 3px; }
-.start__known { width: 100%; margin-top: 2.5rem; }
-.start__known h2 { font: 800 1.4rem/1.2 var(--hand); letter-spacing: -0.02em; margin-bottom: 0.8rem; }
-.start__known ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0.7rem; }
-.start__known a { display: grid; gap: 0.15rem; padding: 0.9rem 1.1rem; border: 2px solid var(--line); border-radius: 16px; text-decoration: none; transition: border-color 0.2s, transform 0.25s var(--ease); }
-.start__known a:hover { border-color: var(--ink); transform: translateY(-2px); }
-.start__known b { font: 800 1.2rem/1.25 var(--hand); letter-spacing: -0.02em; }
-.start__known span { color: var(--mute); font-size: 0.95rem; }
 
 /* The account */
 .me__soon { visibility: hidden; }
@@ -662,7 +648,6 @@ button.course__up::before { content: '←'; margin-right: 0.45rem; }
 @media (max-width: 860px) {
   .room__state { grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: center; }
   .room__figure { width: 8.5rem; }
-  .start__figure { display: none; }
   .room .player__side { height: auto; }
   .room .player__svg { height: min(92vw, 440px); }
   .room .player__side .course { display: none; }
