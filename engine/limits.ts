@@ -40,6 +40,8 @@ const RATES = {
   key: [10, 30],
   /** Signs in. */
   login: [15, 60],
+  /** Opens a page to pay, or asks whether it was paid. */
+  pay: [12, 60],
 } as const satisfies Record<string, readonly [once: number, hour: number]>;
 export type Work = keyof typeof RATES;
 
