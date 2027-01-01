@@ -1,17 +1,20 @@
 // A question of the learner. The places in the docs that fit it are looked up, and the answer is a very short lesson from these places only.
 import type { Lang, Style } from '../lib/class/types';
+import { wayOf } from '../lib/ways';
 import { AiError, type Ai } from './ai';
 import type { Piece, Place } from './prompt';
 import { hash, type LessonRow, type SectionRow, type Store, type TalkRow } from './store';
 import { terms } from './check';
 import { plain, weight } from './types';
-import { good, piecesOf, receive, spent, writeLesson, type Progress, type Written } from './write';
+import { good, piecesOf, receive, spent, writeLesson, written, type Progress, type Written } from './write';
 
 /** The writer gets at most so many words of the docs. */
 const MOST = 1100;
-export interface Answered extends Written { /** The docs it is about. */ doc: string; question: string; /** Where in the docs it stands. */ sources: { title: string; url: string }[] }
-export interface Doubt { id: string; question: string; lesson: LessonRow; style: Style; lang: Lang }
+export interface Answered extends Written { /** The docs it is about. */ doc: string; question: string; /** Where in the docs it stands. */ sources: { title: string; url: string }[]; /** A part of it is not from the docs, but from what the AI knows. */ beyond?: true }
+export interface Doubt { id: string; question: string; lesson: LessonRow; style: Style; lang: Lang; /** The step at which they stopped the lesson, from 0. */ at?: number; /** Whose lesson it is, if it was only written for them. */ reader?: string }
 
+/** Goes up when questions are answered in another way, so that an old answer is not taken for a new one. */
+const RULES = 2;
 /** Words at the beginning of a question that ask for nothing. */
 const POLITE = /^((hi|hey|hello|ok|okay|so|and|but|please|pls|plz|sir|bhai|bro|can you|could you|tell me|explain me|explain)[\s,]+)+/i;
 const SMALL = /^(a|an|the|please|pls|plz|sir|bhai|bro)$/;
@@ -41,7 +44,7 @@ export async function answerId(store: Store, d: Omit<Doubt, 'id'>): Promise<stri
   const found = await store.search(d.lesson.doc, asked, 5);
   const alone = found.length > 0 && terms(asked).length > 0 && !asked.replace(ENGLISH_IS, '').match(HERE);
   const text = found.map((s) => `${s.id}\n${s.blocks.map(plain).join('\n')}`).join('\n\n');
-  return `doubt-${hash(JSON.stringify([d.lesson.doc, d.style, d.lang, asked, hash(text), ...(alone ? [] : [d.lesson.id, d.lesson.hash])]))}`;
+  return `doubt-${hash(JSON.stringify([d.lesson.doc, d.style, d.lang, asked, hash(text), ...(alone ? [] : [d.lesson.id, d.lesson.hash, d.at ?? 0]), RULES]))}`;
 }
 /** The answer that is there already, if it is good enough for everybody. */
 export async function answered(store: Store, id: string, { style, lang }: Pick<Doubt, 'style' | 'lang'>): Promise<boolean> {
@@ -49,17 +52,19 @@ export async function answered(store: Store, id: string, { style, lang }: Pick<D
   return row?.state === 'ready' && good(row.talk as Written);
 }
 
-/** What an answer is made from. */
-export async function material(store: Store, d: Pick<Doubt, 'question' | 'lesson'>): Promise<{ pieces: Piece[]; place: Place }> {
-  const [doc, own, found] = await Promise.all([store.doc(d.lesson.doc), piecesOf(store, d.lesson), store.search(d.lesson.doc, d.question, 5)]);
-  return { pieces: gather(own, found), place: { docs: doc?.title ?? '', chapter: '', title: d.question, kind: 'doubt', nr: 1, of: 1, before: [d.lesson.title] } };
+/** What an answer is made from. The same step in another way only needs the lesson itself. */
+export async function material(store: Store, d: Omit<Doubt, 'id'>): Promise<{ pieces: Piece[]; place: Place }> {
+  const [doc, own, found, row] = await Promise.all([store.doc(d.lesson.doc), piecesOf(store, d.lesson), wayOf(d.question) ? [] : store.search(d.lesson.doc, d.question, 5), written(store, d.lesson, d.style, d.lang, d.reader)]);
+  // "Why this and not that?" can only be understood with what was said a moment ago.
+  const heard = row?.state === 'ready' && row.talk ? (row.talk as Written).talk.steps.slice(0, (d.at ?? 98) + 1).map(({ name, say }) => ({ name, say })) : [];
+  return { pieces: gather(own, found), place: { docs: doc?.title ?? '', chapter: '', title: d.question, kind: 'doubt', nr: 1, of: 1, before: [d.lesson.title], ...(heard.length ? { heard } : {}) } };
 }
 /** Adds the question, and where in the docs the answer stands. */
 function dressed(talk: Written, pieces: Piece[], d: Pick<Doubt, 'question' | 'lesson'>): Answered {
   const used = new Set(talk.pieces.filter((p) => p.steps.length).map((p) => p.id));
   const sources = new Map<string, string>();
   for (const p of pieces) if (used.has(p.id)) sources.set(`${p.page}${p.anchor ? `#${p.anchor}` : ''}`, p.path.slice(-2).join(', '));
-  return { ...talk, doc: d.lesson.doc, question: d.question, sources: [...sources].map(([url, title]) => ({ title, url })).slice(0, 4) };
+  return { ...talk, doc: d.lesson.doc, question: d.question, sources: [...sources].map(([url, title]) => ({ title, url })).slice(0, 4), ...(talk.talk.steps.some((s) => s.story && !s.uses.length) ? { beyond: true } : {}) };
 }
 
 export async function answer(store: Store, d: Doubt, ai: Ai, onProgress?: (p: Progress) => void): Promise<TalkRow> {
