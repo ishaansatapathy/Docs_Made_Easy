@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import type { Ai } from '../engine/ai';
 import type { LessonRow, TalkRow } from '../engine/store';
 import type { Written } from '../engine/write';
 import { open } from './open';
@@ -32,17 +31,16 @@ const talk = async (i: number): Promise<TalkRow> => {
   await store.saveTalk({ lesson: `l${i}`, lang: 'en', style: 'story', hash: hash(`${i}`), state: 'ready', model: 'test', made: 1, talk: { talk: { title: 'Water', steps, skipped: [] }, left: [] } as unknown as Written });
   return (await store.talk(`l${i}`, 'en', 'story'))!;
 };
-const ai = {} as Ai;
 
 test('one total for all lessons, and what is recorded costs nothing more', async () => {
   const first = await docsVoice(store, 'k', 'story', 'en');
-  // 110, 150 and 230 spoken words, 2.7 credits for each, and a tenth more.
-  assert.deepEqual(first, { state: 'ask', lessons: 3, most: 1500, agreed: 0, used: 0 });
+  // 130, 210 and 320 spoken words, 2.7 credits for each, and a tenth more.
+  assert.deepEqual(first, { state: 'ask', lessons: 3, most: 2000, agreed: 0, used: 0 });
   // A long lesson turned out short: now it is counted exactly.
   const script = await scriptOf(store, await talk(2));
   assert.equal(script.doc, 'k');
   const second = await docsVoice(store, 'k', 'story', 'en');
-  assert.ok(second.state === 'ask' && second.most < 1100 && second.most >= 800, JSON.stringify(second));
+  assert.ok(second.state === 'ask' && second.most < 1300 && second.most >= 1000, JSON.stringify(second));
   mkdirSync(join(folder, 'voice'));
   writeFileSync(join(folder, 'voice', `${script.name}.json`), JSON.stringify({ time: [] }));
   const third = await docsVoice(store, 'k', 'story', 'en');
@@ -56,14 +54,14 @@ test('nothing is recorded without a yes, or over the total', async () => {
   assert.ok(cost > 20 && cost < 100, `${cost}`);
   assert.deepEqual(await voiceOf(store, script), { state: 'none', may: false, cost });
   asked.length = 0;
-  await speak(store, script, () => ai);
-  await follow(store, (await store.talk('l0', 'en', 'story'))!, ai);
+  await speak(store, script);
+  await follow(store, (await store.talk('l0', 'en', 'story'))!);
   assert.deepEqual(asked, []);
   // Two credits are a yes, but not enough for this lesson.
   const little = await agree(store, 'k', 'story', 'en', 2);
   assert.ok(little.state === 'on' && little.agreed === 2);
   assert.deepEqual(await voiceOf(store, script), { state: 'none', may: false, cost });
-  await speak(store, script, () => ai);
+  await speak(store, script);
   assert.deepEqual(asked, []);
   // Nobody can agree to more than all lessons can take.
   const much = await agree(store, 'k', 'story', 'en', 1e8);
@@ -77,7 +75,7 @@ test('a recording that fails gives its credits back and says why, and is not tri
   const log = console.error;
   console.error = () => undefined;
   try {
-    await Promise.all([follow(store, row, ai), speak(store, script, () => ai)]);
+    await Promise.all([follow(store, row), speak(store, script)]);
   } finally {
     console.error = log;
   }
@@ -85,7 +83,7 @@ test('a recording that fails gives its credits back and says why, and is not tri
   assert.equal((await store.voice('k'))!.used, 0);
   const now = await voiceOf(store, script);
   assert.ok(now.state === 'none' && now.may && now.note === 'The voice account has no credits left.');
-  await follow(store, row, ai);
+  await follow(store, row);
   assert.equal(asked.length, 1);
 });
 
@@ -95,12 +93,12 @@ test('one lesson alone is recorded without a yes for the docs, and they do not p
   const now = await voiceOf(store, script);
   assert.ok(now.state === 'none' && !now.may);
   asked.length = 0;
-  await speak(store, script, () => ai);
+  await speak(store, script);
   assert.equal(asked.length, 0);
   const log = console.error;
   console.error = () => undefined;
   try {
-    await speak(store, script, () => ai, true);
+    await speak(store, script, true);
   } finally {
     console.error = log;
   }
@@ -109,7 +107,7 @@ test('one lesson alone is recorded without a yes for the docs, and they do not p
   assert.equal(await store.counted('voice credits'), 0, 'it failed, so the day has its credits back');
   // Not written yet: more than such lessons really take, and far less than all of them.
   const soon = await voiceSoon(store, lessons[1]!, 'story', 'en');
-  assert.deepEqual(soon, { state: 'none', may: false, cost: 700, guess: true });
+  assert.deepEqual(soon, { state: 'none', may: false, cost: 1000, guess: true });
   assert.deepEqual(await voiceSoon(store, lessons[1]!, 'soft', 'en'), { state: 'off' });
 });
 test('credits are taken only as long as there are some, and a stop stops', async () => {

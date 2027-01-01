@@ -1,24 +1,26 @@
 import { after, type NextRequest } from 'next/server';
 import { z } from 'zod';
-import { aiOf, allow, docFor, fail, lessonFor, live, maySpend, readerOf, reply, wish } from '@/engine/http';
+import { allow, docFor, fail, lessonFor, live, maySpend, readerOf, reply, wish } from '@/engine/http';
 import { store } from '@/engine/store';
 import { scriptOf, speak, voiceOf, voiceSoon } from '@/engine/voice';
 import { written } from '@/engine/write';
+import { speakerOf } from '@/lib/speakers';
 
 type Context = RouteContext<'/api/lessons/[id]/voice'>;
 type Script = Awaited<ReturnType<typeof scriptOf>>;
 async function script(req: NextRequest, ctx: Context): Promise<Script | undefined> {
   const { style, lang } = wish(req);
+  const how = { slow: req.nextUrl.searchParams.get('pace') === 'slow', who: speakerOf(req.nextUrl.searchParams.get('who')) };
   const { id } = await ctx.params;
   // The answer to a question is a small lesson of its own.
   if (id.startsWith('doubt-')) {
     const answer = await store().talk(id, lang, style);
-    const s = answer?.state === 'ready' ? await scriptOf(store(), answer) : undefined;
+    const s = answer?.state === 'ready' ? await scriptOf(store(), answer, how) : undefined;
     return s?.doc && (await docFor(req, s.doc)) ? s : undefined;
   }
   const lesson = await lessonFor(req, id);
   const row = lesson && (await written(store(), lesson, style, lang, await readerOf(req)));
-  return row?.state === 'ready' ? scriptOf(store(), row) : undefined;
+  return row?.state === 'ready' ? scriptOf(store(), row, how) : undefined;
 }
 const nothing = (): Response => fail(404, 'This lesson is not written yet.');
 
@@ -29,7 +31,8 @@ export function GET(req: NextRequest, ctx: Context): Promise<Response> {
     const lesson = s ? undefined : await lessonFor(req, (await ctx.params).id);
     if (!s && !lesson) return nothing();
     const { style, lang } = wish(req);
-    return live(req, s ? [`voice ${s.name}`] : [], async () => {
+    const reader = await readerOf(req);
+    return live(req, s ? [`voice ${s.name}`, `who ${reader}`] : [], async () => {
       const now = s ? await voiceOf(store(), s) : await voiceSoon(store(), lesson!, style, lang);
       // Whoever may not decide is not asked.
       return now.state === 'none' && now.cost && !now.may && !(await maySpend(req)) ? { state: 'off' } : now;
@@ -52,9 +55,7 @@ export function POST(req: NextRequest, ctx: Context): Promise<Response> {
       if (now.cost > most) return fail(422, `This takes ${now.cost} credits, more than the ${most} you agreed to.`, 'price');
     }
     await allow(req, 'voice');
-    // Only Hinglish needs the AI. A missing key is said now, not after the credits are gone.
-    const ai = s.lang === 'hi' ? await aiOf(req) : undefined;
-    const work = speak(store(), s, () => ai!, !now.may);
+    const work = speak(store(), s, !now.may);
     after(() => work);
     return Response.json(await voiceOf(store(), s));
   });

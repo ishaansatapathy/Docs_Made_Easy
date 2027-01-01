@@ -4,16 +4,19 @@
 import { mkdir, open, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Lang, Style, Timing } from '../lib/class/types';
-import { awake, own } from '../pipeline/own.mjs';
+import { spoken } from '../lib/pace';
+import type { Speaker } from '../lib/speakers';
+import { awake, FAR, own } from '../pipeline/own.mjs';
 import { cost, record, speaks } from '../pipeline/record.mjs';
 import { AiError, type Ai } from './ai';
 import type { Answered } from './doubt';
 import { LOCAL } from './http';
 import { running, start } from './jobs';
 import { Recent } from './limits';
-import { spoken } from './prompt';
+import { aloud } from './aloud';
+import { spelled } from './hindi';
 import { hash, home, lessonOf, type LessonRow, type Store, type TalkRow } from './store';
-import { bare, wordsOf } from './talk';
+import { opened, speakThere } from './studio';
 import type { Written } from './write';
 
 export type Voice =
@@ -22,7 +25,7 @@ export type Voice =
   /** Not recorded yet. may: what was agreed for the docs is enough for it. cost: the credits it takes, or at most takes if it is not written yet (guess). note: why the last try did not work. */
   | { state: 'none'; may: boolean; cost: number; guess?: true; note?: string }
   | { state: 'recording' }
-  | { state: 'ready'; audio: string; time: Timing[] };
+  | { state: 'ready'; audio: string; time: Timing[]; /** The voice speaks slowly in it. */ slow?: true };
 /** The voice for all lessons of some docs. */
 export type DocsVoice =
   | { state: 'off' }
@@ -38,26 +41,33 @@ const place = globalThis as { docsNotes?: Recent<string>; docsCredits?: { at: nu
 const notes = (place.docsNotes ??= new Recent<string>(500));
 const PAID = 'voice credits';
 
-interface Script { /** The docs it belongs to. */ doc?: string; style: Style; lang: Lang; steps: string[]; /** The same words in the same voice have the same name. */ name: string }
-export async function scriptOf(store: Store, row: TalkRow): Promise<Script> {
+interface Script { /** The docs it belongs to. */ doc?: string; style: Style; lang: Lang; /** The voice that was chosen for a calm lesson. */ who?: Speaker; steps: string[]; /** For whoever wants it slow. */ slow?: true; /** The same words in the same voice, spoken in the same manner, have the same name. */ name: string }
+/** Goes up when all recordings have to be made again, for example with other pauses. The sound of our own voices is kept, so that takes seconds. */
+const MANNER = 4;
+/** slow: only our own voices can do that. who: the voice for a calm lesson. */
+export async function scriptOf(store: Store, row: TalkRow, { slow = false, who }: { slow?: boolean; who?: Speaker } = {}): Promise<Script> {
   const [style, lang, talk] = [row.style as Style, row.lang as Lang, row.talk as Written & Partial<Answered>];
   const steps = talk.talk.steps.map((s) => s.say);
   const doc = talk.doc ?? (await store.lesson(lessonOf(row.lesson)))?.doc;
-  return { ...(doc ? { doc } : {}), style, lang, steps, name: hash(JSON.stringify([style, lang, steps])) };
+  const one = style === 'soft' ? who : undefined;
+  const calm = slow && !!own(style, lang, one);
+  return { ...(doc ? { doc } : {}), ...(calm ? { slow: true } : {}), ...(one ? { who: one } : {}), style, lang, steps, name: hash(JSON.stringify([style, lang, steps, MANNER, ...(calm ? ['slow'] : []), ...(one ? [one] : [])])) };
 }
-const about = ({ style, lang, steps }: Script): number => cost({ style, lang, steps: steps.map((s) => ({ shown: s, read: s })) });
+const about = ({ style, lang, who, steps }: Script): number => cost({ style, lang, ...(who ? { who } : {}), steps: steps.map((s) => ({ shown: s, read: s })) });
 const recorded = (s: Script): Promise<Timing[] | undefined> => readFile(join(folder(), `${s.name}.json`), 'utf8').then((t) => (JSON.parse(t) as { time: Timing[] }).time).catch(() => undefined);
-const silent = async (store: Store, { style, lang }: Pick<Script, 'style' | 'lang'>, credits = 1): Promise<boolean> => own(style, lang) ? !(await awake()) : !process.env.ELEVENLABS_API_KEY || !speaks(style, lang) || (LIMIT < Infinity && (await store.counted(PAID)) + credits > LIMIT);
+/** Whether our own voices can speak now. */
+export const here = async (): Promise<boolean> => (FAR ? opened() : awake());
+const silent = async (store: Store, { style, lang, who }: Pick<Script, 'style' | 'lang' | 'who'>, credits = 1): Promise<boolean> => own(style, lang, who) ? !(await here()) : !process.env.ELEVENLABS_API_KEY || !speaks(style, lang) || (LIMIT < Infinity && (await store.counted(PAID)) + credits > LIMIT);
 
 export async function voiceOf(store: Store, s: Script): Promise<Voice> {
   const time = await recorded(s);
-  if (time) return { state: 'ready', audio: `/api/voice/${s.name}.mp3`, time };
+  if (time) return { state: 'ready', audio: `/api/voice/${s.name}.mp3`, time, ...(s.slow ? { slow: true } : {}) };
   if (running(`voice ${s.name}`)) return { state: 'recording' };
   const credits = about(s);
   if (await silent(store, s, credits)) return { state: 'off' };
   const note = notes.get(s.name);
   const agreed = s.doc ? await store.voice(s.doc) : undefined;
-  return { state: 'none', may: !own(s.style, s.lang) && !!agreed && agreed.used + credits <= agreed.most, cost: credits, ...(note ? { note } : {}) };
+  return { state: 'none', may: !own(s.style, s.lang, s.who) && !!agreed && agreed.used + credits <= agreed.most, cost: credits, ...(note ? { note } : {}) };
 }
 /** The same for a lesson that nobody has written yet. Nobody knows how long it will be, so this is the most it takes. */
 export async function voiceSoon(store: Store, lesson: LessonRow, style: Style, lang: Lang): Promise<Voice> {
@@ -106,14 +116,14 @@ async function credits(): Promise<number | undefined> {
 }
 
 /** Records a lesson that has just been written, if its docs have a voice. */
-export async function follow(store: Store, row: TalkRow, ai: Ai): Promise<void> {
+export async function follow(store: Store, row: TalkRow): Promise<void> {
   if (row.state !== 'ready') return;
   const script = await scriptOf(store, row);
   const voice = await voiceOf(store, script);
-  if (voice.state === 'none' && voice.may && !voice.note) await speak(store, script, () => ai);
+  if (voice.state === 'none' && voice.may && !voice.note) await speak(store, script);
 }
-/** Records it, if what was agreed for the docs is enough. once: somebody has agreed to this one alone, so the docs do not pay for it. Give it an AI for Hinglish: the voice reads Hindi words better in their own letters. */
-export function speak(store: Store, s: Script, ai: () => Ai, once = false): Promise<unknown> {
+/** Records it, if what was agreed for the docs is enough. once: somebody has agreed to this one alone, so the docs do not pay for it. */
+export function speak(store: Store, s: Script, once = false): Promise<unknown> {
   return start(`voice ${s.name}`, async () => {
     const planned = about(s);
     if (!s.doc || (!once && !(await store.takeVoice(s.doc, planned)))) return;
@@ -121,8 +131,11 @@ export function speak(store: Store, s: Script, ai: () => Ai, once = false): Prom
     notes.set(s.name, '');
     await store.count(PAID, planned);
     try {
-      const read = s.lang === 'hi' ? await devanagari(ai(), s.steps) : s.steps;
-      const got = await record({ style: s.style, lang: s.lang, steps: s.steps.map((shown, i) => ({ shown, read: read[i]! })) });
+      const ours = !!own(s.style, s.lang, s.who);
+      // Only our own voices know the sign for a space inside of a word.
+      const read = (s.lang === 'hi' ? spelled(s.steps) : s.steps).map(aloud).map((t) => (ours ? t : t.replaceAll('·', '-')));
+      const input = { style: s.style, lang: s.lang, ...(s.who ? { who: s.who } : {}), ...(s.slow ? { slow: true } : {}), steps: s.steps.map((shown, i) => ({ shown, read: read[i]! })) };
+      const got = FAR && ours ? { ...(await speakThere({ ...input, name: s.name })), paid: 0 } : await record(input);
       paid = got.paid;
       await mkdir(folder(), { recursive: true });
       await writeFile(join(folder(), `${s.name}.mp3`), got.mp3);
@@ -156,41 +169,3 @@ export async function recording(name: string, want?: [from: string, to: string])
     await file.close();
   }
 }
-
-/** Hinglish word for word in the letters that a voice needs: "Accha ek exam lete hain." becomes "अच्छा एक exam लेते हैं।" */
-async function devanagari(ai: Ai, steps: string[]): Promise<string[]> {
-  const { text } = await ai.ask({
-    system: `You get Hinglish sentences that a voice will read. Write every Hindi word in Devanagari, correctly spelled. Leave every English word and every name exactly as it is, in Latin letters. Change, add, join and leave out nothing: the same words in the same order, the same number of words. Example: "Accha ek exam ka example lete hain. Ye jo student hai na, isne almost poora internet padh rakha hai." becomes "अच्छा एक exam का example लेते हैं। ये जो student है ना, इसने almost पूरा internet पढ़ रखा है।" Answer with JSON: {"steps": [...]}, one text for each text you got.`,
-    turns: [{ who: 'person', text: JSON.stringify({ steps }) }],
-    shape: { type: 'object', additionalProperties: false, required: ['steps'], properties: { steps: { type: 'array', items: { type: 'string' } } } },
-  });
-  let got: unknown;
-  try {
-    got = (JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as { steps?: unknown }).steps;
-  } catch {
-    // Then nothing of it can be used.
-  }
-  const list = Array.isArray(got) ? got.map(String) : [];
-  if (!/\p{Script=Devanagari}/u.test(list.join(' '))) throw new AiError('The AI could not prepare the Hindi words for the voice. Try again.', 'broken');
-  return steps.map((s, i) => align(wordsOf(s), wordsOf(list[i] ?? '')).join(' '));
-}
-/** Puts the Hindi spelling on the words it belongs to. The English words are the same in both, so they hold it in place. Where the numbers of words differ, the words stay as they were. */
-export function align(shown: string[], read: string[]): string[] {
-  const same = (i: number, k: number): boolean => bare(shown[i]!) === bare(read[k]!);
-  // The longest row of words that are the same in both.
-  const long = Array.from({ length: shown.length + 1 }, () => new Array<number>(read.length + 1).fill(0));
-  for (let i = shown.length - 1; i >= 0; i--) for (let k = read.length - 1; k >= 0; k--) long[i]![k] = same(i, k) ? long[i + 1]![k + 1]! + 1 : Math.max(long[i + 1]![k]!, long[i]![k + 1]!);
-  const out: string[] = [];
-  let [i, k] = [0, 0];
-  while (i < shown.length) {
-    let [a, b] = [i, k];
-    while (a < shown.length && b < read.length && !same(a, b)) if (long[a + 1]![b]! >= long[a]![b + 1]!) a++; else b++;
-    if (a >= shown.length || b >= read.length) [a, b] = [shown.length, read.length];
-    for (let n = i; n < a; n++) out.push(a - i === b - k ? dressed(shown[n]!, read[k + n - i]!) : shown[n]!);
-    if (a < shown.length) out.push(shown[a]!);
-    [i, k] = [a + 1, b + 1];
-  }
-  return out.map((w) => w.replace(/\.$/, '।'));
-}
-/** The letters of the one, the marks of the other. A word that is not Hindi letters stays as it was. */
-const dressed = (shown: string, read: string): string => (/\p{Script=Devanagari}/u.test(read) ? `${read.replace(/[^\p{L}\p{M}\p{N}]+$/u, '')}${/[^\p{L}\p{M}\p{N}]*$/u.exec(shown)![0]}` : shown);

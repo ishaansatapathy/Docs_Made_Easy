@@ -11,6 +11,7 @@ import { Ear, LOOK } from './news';
 import { roomOf, selling, testing } from './pay';
 import { PlanError } from './plans';
 import { hash, store, type DocRow, type LessonRow, type TalkRow } from './store';
+import { isStudio } from './studio';
 import type { WishRow, WishState } from './wishes';
 
 export const fail = (status: number, error: string, kind?: string): Response => Response.json({ error, ...(kind ? { kind } : {}) }, { status });
@@ -155,6 +156,13 @@ export async function maySpend(req: NextRequest): Promise<boolean> {
   const who = await personOf(req);
   const email = who && (await store().people.proven(who));
   return !!email && (process.env.OWNER_EMAILS ?? '').toLowerCase().split(/[\s,;]+/).includes(email);
+}
+
+/** Whether it is our own studio that asks. Whoever only guesses gets few tries. */
+export async function onlyStudio(req: NextRequest): Promise<boolean> {
+  if (isStudio(req.headers.get('authorization'))) return true;
+  await allow(req, 'key');
+  return false;
 }
 
 export const isFile = (doc: DocRow): boolean => !/^https?:/.test(doc.url);
