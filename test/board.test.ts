@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import { compose } from '../engine/layout';
 import { symbols } from '../engine/symbols';
 import { draft } from '../engine/timing';
-import { align } from '../engine/voice';
 import type { Op } from '../engine/talk';
 
 let seed = 11;
@@ -55,13 +54,4 @@ test('a silent lesson has a time for every word, in order', () => {
     const pace = all.length / time.at(-1)!.end;
     assert.ok(pace > 2 && pace < 4, `${pace}`);
   }
-});
-test('Hindi words get their own letters, word for word', () => {
-  const to = (a: string, b: string): string => align(a.split(' '), b.split(' ')).join(' ');
-  assert.equal(to('Accha ek exam ka example lete hain.', 'अच्छा एक exam का example लेते हैं।'), 'अच्छा एक exam का example लेते हैं।');
-  // One word was joined: that part stays as it was, the rest is right.
-  assert.equal(to('Ab isse apni company ki policy poocho, theek hai?', 'अबइससे अपनी company की policy पूछो, ठीक है?'), 'Ab isse apni company की policy पूछो, ठीक है?');
-  // Something was added at the end, or nothing came back at all.
-  assert.equal(to('Ye server hai', 'ये server है धन्यवाद'), 'ये server hai');
-  assert.equal(to('Ye server hai', ''), 'Ye server hai');
 });

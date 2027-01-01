@@ -13,7 +13,7 @@ const EDGE = 44;
 const PIC = 92;
 const UNDER = 12;
 /** The number of this way to draw. A saved lesson with another one is drawn again when somebody opens it. */
-export const LOOK = 2;
+export const LOOK = 4;
 
 interface Note { key: string; rows: string[]; size: number; w: number; h: number; ink: Ink }
 interface Thing {

@@ -1,5 +1,6 @@
 // Reads what the writer wrote like a strict editor. Plain rules, no AI: is everything from the docs in it, is nothing in it that the docs do not say, can it be spoken and drawn?
 import type { Lang, Style } from '../lib/class/types';
+import { short } from './aloud';
 import { length, linesOf, type Lexicon, type Piece, type Place } from './prompt';
 import { bare, wordsOf, type Op, type Talk, type TalkStep } from './talk';
 import { plain, weight } from './types';
@@ -55,6 +56,10 @@ export function numbers(text: string): number[] {
 /** Words that a machine likes and a teacher never says. */
 const SLOP = /\b(delve|crucial|seamless(ly)?|robust|powerful|unlock|unleash|leverage|harness|game[- ]?changer|in conclusion|in summary|to sum up|let's dive|dive (in|into|deep)|in this (lesson|video|chapter)|welcome (back|to)|hello (everyone|guys)|hey (guys|everyone)|namaste|buckle up|imagine a world|it's worth noting|elevate|journey|realm|tapestry|not just \w+, (but|it's)|is lesson mein|iss lesson)\b/i;
 const HINDI = new Set('hai hain ka ki ke ko se mein me par pe ye yeh wo woh aur bhi hi toh to nahi nahin kya kyun kaise ab abhi aap hum isko usko iska uska isse usse jo jab tab phir agar karna karo karte karta karti kar diya deta dete lo do raha rahe rahi ho hota hoti tha thi the gaya gayi gaye jaata jayega sab kuch ek apna apni apne yahan wahan matlab bas bilkul'.split(' '));
+/** Hindi words that are no English words. */
+const ONLY_HINDI = new Set([...HINDI].filter((w) => !'to me the do tab par bas pe hi se lo jo ho hum'.split(' ').includes(w)).concat('naya nayi naye purana purani purane andar bahar kaam pehle baad'.split(' ')));
+/** Whether a board can be used for a lesson in English too. */
+export const englishBoard = (t: Talk): boolean => ![t.title, ...t.steps.flatMap((s) => [s.name, ...s.draw.flatMap((d) => (d.text && d.do !== 'code' ? [d.text] : []))])].some((x) => wordsOf(x).some((w) => ONLY_HINDI.has(bare(w))));
 /** Names that everybody in computing knows. They explain, they claim nothing. */
 const COMMON = new Set('I AI API APIs HTTP HTTPS URL URLs JSON HTML CSS SQL PDF CPU RAM ID IDs GPU OK LLM GET POST PUT DELETE PATCH UI OS'.split(' '));
 
@@ -122,6 +127,8 @@ export function check(talk: Talk, pieces: Piece[], place: Place, style: Style, l
     const nr = i + 1;
     const symbol = /[{}[\]()<>=;`*_#\\|~^@$]|\/\/|::|https?:|\.\w+\(|\w\/\w+\//.exec(s.say);
     if (symbol) add(`"${symbol[0]}" cannot be spoken. Say it in words, and show it on the board.`, true, nr);
+    const forms = short(s.say);
+    if (forms.length) add(`Say it in full: ${forms.map(([a, b]) => `"${b}" and not "${a}"`).join(', ')}.`, false, nr);
     const slop = SLOP.exec(s.say);
     if (slop) add(`"${slop[0]}" sounds like a machine. Say it like a person.`, false, nr);
     if (/[—–]|\s-\s/.test(s.say)) add('No dashes in "say". Use a comma or a full stop.', false, nr);
@@ -157,7 +164,8 @@ export function check(talk: Talk, pieces: Piece[], place: Place, style: Style, l
     // Names that look like code: camelCase, snake_case, file.ext, call(), --flag.
     const names = texts.match(/--[a-z][\w-]+|\b\w+\(\)|\b[a-z]+[A-Z]\w*\b|\b\w+_\w+\b|\b[\w-]+\.(js|ts|py|rs|go|json|toml|yaml|yml|html|css|md|sh|txt|sql)\b/g) ?? [];
     const odd = [...new Set(names)].filter((n) => !low.includes(n.toLowerCase().replace(/\(\)$/, '')));
-    if (odd.length) add(`The docs do not have ${odd.map((n) => `"${n}"`).join(', ')}. Use only names from the source.`, true, nr);
+    // An answer may go beyond the docs, and says so.
+    if (odd.length && !(doubt && s.story)) add(`The docs do not have ${odd.map((n) => `"${n}"`).join(', ')}. Use only names from the source.`, true, nr);
     if (!s.story && lang === 'en') {
       const proper = [...s.say.matchAll(/(?<=[\p{Ll},]\s)\p{Lu}[\p{L}\d+#]+/gu)].map((m) => m[0].replace(/[’']s$/, '')).filter((n) => !COMMON.has(n) && !low.includes(n.toLowerCase()));
       if (proper.length) add(`The docs do not mention ${[...new Set(proper)].join(', ')}. Teach only what they say.`, true, nr);

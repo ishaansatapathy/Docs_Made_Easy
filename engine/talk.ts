@@ -101,6 +101,16 @@ function place(say: string, list: { op: Op; on: string }[]): Op[] {
   }
   return out;
 }
+/** Puts things that have got new words into a possible order again, without changing the list: nothing happens before what it needs is there. */
+export function settled(ops: Op[]): Op[] {
+  const born = new Map<string, number>();
+  return ops.map((op) => {
+    const at = Math.max(op.at ?? 0, ...needs(op).map((id) => born.get(id) ?? 0));
+    const id = gives(op);
+    if (id && !born.has(id)) born.set(id, at);
+    return { ...op, at };
+  });
+}
 /** "n1" says nothing to anybody. A word like "browser" can stand in a box as it is. */
 const says = (id: string): boolean => id.replace(/\P{L}/gu, '').length > 2;
 const plain = (id: string): string => id.replace(/[-_]/g, ' ');
@@ -159,7 +169,7 @@ export function mend(steps: TalkStep[], isCode: (id: string) => boolean): TalkSt
 }
 
 /** Writers leave fields empty in many ways: null, "", "none". All of them mean: not there. */
-const maybe = <T extends z.ZodType>(t: T) => z.preprocess((v) => (v === null || (typeof v === 'string' && /^(none|null|)$/i.test(v.trim())) ? undefined : v), t.optional());
+export const maybe = <T extends z.ZodType>(t: T) => z.preprocess((v) => (v === null || (typeof v === 'string' && /^(none|null|)$/i.test(v.trim())) ? undefined : v), t.optional());
 const word = z.preprocess((v) => (typeof v === 'number' ? String(v) : v), z.string());
 const Raw = z.object({
   name: z.string().min(1),
@@ -174,7 +184,7 @@ const Raw = z.object({
   draw: z.preprocess((v) => v ?? [], z.array(word)),
 });
 /** Dashes are not spoken. Quotation marks neither. */
-const speakable = (say: string): string => say.replace(/\s*[—–]\s*/g, ', ').replace(/[“”"]/g, '').replace(/\s+/g, ' ').trim();
+export const speakable = (say: string): string => say.replace(/\s*[—–]\s*/g, ', ').replace(/[“”"]/g, '').replace(/\s+/g, ' ').trim();
 const step = <T extends z.infer<typeof Raw>>({ draw: raw, ...s }: T) => {
   const say = speakable(s.say);
   const lines = raw.map((l) => ({ l, is: line(l) }));
@@ -192,10 +202,10 @@ export const Talk = z.object({ title: z.string().min(1), steps: z.array(Raw.tran
 export const Fix = z.object({ steps: z.array(Raw.extend({ nr: z.coerce.number(), /** Empty: the step is taken out. */ say: z.string() }).transform(step)), skipped });
 
 type Schema = { [key: string]: unknown };
-const text = { type: 'string' };
-const list = (items: Schema): Schema => ({ type: 'array', items });
+export const text = { type: 'string' };
+export const list = (items: Schema): Schema => ({ type: 'array', items });
 /** Every field has to be there: the strict modes of all companies want that. */
-const of = (properties: { [key: string]: Schema }): Schema => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+export const of = (properties: { [key: string]: Schema }): Schema => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
 const fields = { name: text, story: { type: 'boolean' }, fresh: { type: 'boolean' }, uses: list(text), say: text, draw: { ...list(text), minItems: 1 } };
 const left = list(of({ block: text, why: text }));
 export const SHAPE = of({ title: text, steps: list(of(fields)), skipped: left, question: of({ ask: text, answer: text }) });
