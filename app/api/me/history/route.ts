@@ -10,7 +10,7 @@ const Notes = z.object({
   /** These notes are from the time before this browser knew the account. */
   before: z.boolean().optional(),
   docs: z.array(z.object({
-    doc: Id, lesson: Id.optional(), ...Wish.partial().shape, seen: z.array(Id).max(2000).optional(),
+    doc: Id, lesson: Id.optional(), ...Wish.partial().shape, mark: z.object({ way: z.enum(['all', 'parts']), lesson: Id, step: z.number().int().min(0).max(99) }).optional(), seen: z.array(Id).max(2000).optional(),
   })).max(100).default([]),
   /** Which docs a question belongs to, we know from its lesson. */
   asked: z.array(Wish.extend({ id: Id, lesson: Id, question: z.string().min(1).max(400) })).max(200).default([]),
@@ -24,7 +24,7 @@ export function GET(req: NextRequest): Promise<Response> {
     const who = await personOf(req);
     if (!who) return first();
     const doc = req.nextUrl.searchParams.get('doc');
-    if (doc) return Response.json((await store().people.place(who, doc)) ?? { seen: [], asked: [] }, fresh);
+    if (doc) return Response.json((await store().people.place(who, doc)) ?? { marks: [], seen: [], asked: [] }, fresh);
     return Response.json(await shelfOf(store(), who), fresh);
   });
 }

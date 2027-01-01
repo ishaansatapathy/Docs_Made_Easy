@@ -55,7 +55,7 @@ const NONE: Step[] = [];
 /** All tables but the search, each with what makes a row the only one of its kind. */
 const KEYS: Record<string, string[]> = {
   docs: ['id'], pages: ['doc', 'url'], sections: ['id'], chapters: ['doc', 'nr'], lessons: ['id'], talks: ['lesson', 'lang', 'style'], links: ['link'], noise: ['doc'], counts: ['day', 'what', 'name'], voices: ['doc'],
-  people: ['id'], logins: ['company', 'sub'], visits: ['id'], history: ['who', 'doc'], seen: ['who', 'lesson'], asked: ['who', 'id', 'lesson'], owners: ['doc', 'who'], passes: ['id'], places: ['who', 'doc'], payments: ['id'], wishes: ['who', 'id', 'style', 'lang'], helpers: ['who'],
+  people: ['id'], logins: ['company', 'sub'], visits: ['id'], history: ['who', 'doc'], marks: ['who', 'doc', 'way'], seen: ['who', 'lesson'], asked: ['who', 'id', 'lesson'], owners: ['doc', 'who'], passes: ['id'], places: ['who', 'doc'], payments: ['id'], wishes: ['who', 'id', 'style', 'lang'], helpers: ['who'],
 };
 
 export class Store {
@@ -234,7 +234,7 @@ export class Store {
   async deleteDoc(id: string): Promise<void> {
     await this.db.whole([
       { sql: `delete from talks where lesson in (select id from lessons where doc = ?1) or substr(lesson, length(lesson) - 15) in (select id from lessons where doc = ?1) or (lesson like 'doubt-%' and talk like ?2)`, values: [id, `%"doc":"${id}"%`] },
-      ...['pages', 'sections', 'chapters', 'lessons', 'words', 'noise', 'voices', 'links', 'history', 'seen', 'asked', 'owners'].map((t) => ({ sql: `delete from ${t} where doc = ?`, values: [id] })),
+      ...['pages', 'sections', 'chapters', 'lessons', 'words', 'noise', 'voices', 'links', 'history', 'marks', 'seen', 'asked', 'owners'].map((t) => ({ sql: `delete from ${t} where doc = ?`, values: [id] })),
       { sql: 'delete from docs where id = ?', values: [id] },
     ]);
   }

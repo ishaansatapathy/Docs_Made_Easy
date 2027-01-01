@@ -75,7 +75,7 @@ for (const kind of ['file', 'server'] as Kind[]) {
     const question = { id: 'doubt-1', lesson: l0.id, question: 'Why?', style: 'story', lang: 'en' };
     await people.note(id, [{ doc: l0.doc, lesson: l1.id, style: 'story', lang: 'hi', seen: [l0.id, l0.id] }, { doc: l0.doc, asked: [question, question] }], false, 1000);
     await people.note(id, [{ doc: l0.doc, lesson: l0.id, seen: [l0.id, l1.id] }], true, 2000);
-    assert.deepEqual(await people.place(id, l0.doc), { lesson: l1.id, style: 'story', lang: 'hi', seen: [l0.id, l1.id], asked: [question] });
+    assert.deepEqual(await people.place(id, l0.doc), { lesson: l1.id, style: 'story', lang: 'hi', marks: [], seen: [l0.id, l1.id], asked: [question] });
     assert.deepEqual((await people.history(id)).map((h) => [h.seen, h.opened]), [[2, 1000]]);
     const many = Array.from({ length: 350 }, (_, i) => `x${i}`);
     await people.note(id, [{ doc: l0.doc, seen: many }]);
@@ -83,6 +83,23 @@ for (const kind of ['file', 'server'] as Kind[]) {
     assert.equal((await people.history(id))[0]!.seen, 2, 'lessons that no longer exist do not count');
     await people.forget(id, l0.doc);
     assert.deepEqual([await people.history(id), await people.place(id, l0.doc)], [[], undefined]);
+  });
+  it('each way through the docs goes on at its own step', async () => {
+    const [l0, l1, l2] = await doc(store, 'aaaa000000000007') as [LessonRow, LessonRow, LessonRow];
+    const { id } = await people.enter(google('nora'));
+    const mark = (way: 'all' | 'parts', lesson: string, step: number, before = false, now = 1000) => people.note(id, [{ doc: l0.doc, mark: { way, lesson, step } }], before, now);
+    const marks = async () => (await people.place(id, l0.doc))?.marks.map((m) => [m.way, m.lesson, m.step]);
+    await mark('parts', l2.id, 3);
+    await mark('all', l0.id, 1, false, 2000);
+    await mark('all', l0.id, 2, false, 3000);
+    assert.deepEqual(await marks(), [['all', l0.id, 2], ['parts', l2.id, 3]], 'the one that was used last comes first');
+    await mark('all', l1.id, 5, true, 4000);
+    assert.deepEqual((await marks())![0], ['all', l0.id, 2], 'an old note of a browser never covers the account');
+    await mark('parts', l1.id, 0, false, 5000);
+    assert.deepEqual(await marks(), [['parts', l1.id, 0], ['all', l0.id, 2]]);
+    await people.forget(id, l0.doc);
+    await people.note(id, [{ doc: l0.doc }]);
+    assert.deepEqual(await marks(), [], 'whoever takes docs off the list begins at the beginning');
   });
   it('what a browser had comes along: files and lessons of its own', async () => {
     const [l0] = await doc(store, 'aaaa000000000003', 'kettle.md') as [LessonRow];

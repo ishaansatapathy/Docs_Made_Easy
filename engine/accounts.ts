@@ -16,6 +16,7 @@ create index if not exists visits_who on visits (who);
 create table if not exists history (who text not null, doc text not null, began bigint not null, opened bigint not null, lesson text, style text, lang text, primary key (who, doc)) without rowid;
 create table if not exists seen (who text not null, lesson text not null, doc text not null, at bigint not null, primary key (who, lesson)) without rowid;
 create index if not exists seen_doc on seen (who, doc);
+create table if not exists marks (who text not null, doc text not null, way text not null, lesson text not null, step int not null, at bigint not null, primary key (who, doc, way)) without rowid;
 create table if not exists asked (who text not null, id text not null, lesson text not null, doc text not null, question text not null, style text not null, lang text not null, at bigint not null, primary key (who, id, lesson)) without rowid;
 create index if not exists asked_doc on asked (who, doc);
 create table if not exists owners (doc text not null, who text not null, primary key (doc, who)) without rowid;
@@ -26,8 +27,12 @@ export interface Person { id: string; name: string; email?: string }
 /** What a company says about somebody who signs in with it. */
 export interface Login { company: string; /** Their number there. It never changes, an address can. */ sub: string; name?: string; email?: string; /** The company makes sure that this address is theirs. */ proven: boolean }
 export interface Question { id: string; lesson: string; question: string; style: string; lang: string }
+/** The two ways through docs: all of them in one go, or lesson by lesson. Each has a mark of its own. */
+export type Way = 'all' | 'parts';
+/** Where somebody has stopped: the lesson, and the step in it from 0. */
+export interface Mark { way: Way; lesson: string; step: number }
 /** What somebody did with some docs. */
-export interface Done { doc: string; lesson?: string; style?: string; lang?: string; seen?: string[]; asked?: Question[] }
+export interface Done { doc: string; mark?: Mark; lesson?: string; style?: string; lang?: string; seen?: string[]; asked?: Question[] }
 export interface Opened { doc: string; title: string; url: string; pages: number; lessons: number; seen: number; opened: number; lesson?: string }
 
 /** A visit ends after so many days. Then one signs in again. */
@@ -146,6 +151,7 @@ export class Accounts {
     await this.db.whole(list.flatMap((h): Step[] => [
       { sql: `insert into history (who, doc, began, opened, lesson, style, lang) values (?, ?, ?, ?, ?, ?, ?) on conflict (who, doc) do ${later ? 'nothing' : 'update set opened = excluded.opened, lesson = coalesce(excluded.lesson, history.lesson), style = coalesce(excluded.style, history.style), lang = coalesce(excluded.lang, history.lang)'}`,
         values: [who, h.doc, now, now, h.lesson ?? null, h.style ?? null, h.lang ?? null] },
+      ...(h.mark ? (later ? many('marks', MARK, [[who, h.doc, h.mark.way, h.mark.lesson, h.mark.step, now]], ['who', 'doc', 'way']) : put('marks', MARK, [[who, h.doc, h.mark.way, h.mark.lesson, h.mark.step, now]], ['who', 'doc', 'way'])) : []),
       ...many('seen', ['who', 'lesson', 'doc', 'at'], once(h.seen ?? [], (l) => l).map((l) => [who, l, h.doc, now]), ['who', 'lesson']),
       ...many('asked', ['who', 'id', 'lesson', 'doc', 'question', 'style', 'lang', 'at'], once(h.asked ?? [], (q) => `${q.id} ${q.lesson}`).map((q, i) => [who, q.id, q.lesson, h.doc, q.question, q.style, q.lang, now - i]), ['who', 'id', 'lesson']),
     ]));
@@ -159,25 +165,29 @@ export class Accounts {
     return rows.map(({ lesson, ...r }) => ({ ...r, ...(lesson ? { lesson } : {}) }));
   }
   /** Where somebody is in some docs. */
-  async place(who: string, doc: string): Promise<{ lesson?: string; style?: string; lang?: string; seen: string[]; asked: Question[] } | undefined> {
+  async place(who: string, doc: string): Promise<{ lesson?: string; style?: string; lang?: string; /** The one that was used last comes first. */ marks: Mark[]; seen: string[]; asked: Question[] } | undefined> {
     const [h] = await this.db.all<{ lesson: string | null; style: string | null; lang: string | null }>('select lesson, style, lang from history where who = ? and doc = ?', who, doc);
     if (!h) return undefined;
-    const [seen, asked] = await Promise.all([
+    const [marks, seen, asked] = await Promise.all([
+      this.marks(who, doc),
       this.db.all<{ lesson: string }>('select lesson from seen where who = ? and doc = ? order by at', who, doc),
       this.db.all<Question>('select id, lesson, question, style, lang from asked where who = ? and doc = ? order by at desc limit 500', who, doc),
     ]);
-    return { ...(h.lesson ? { lesson: h.lesson } : {}), ...(h.style ? { style: h.style } : {}), ...(h.lang ? { lang: h.lang } : {}), seen: seen.map((s) => s.lesson), asked };
+    return { ...(h.lesson ? { lesson: h.lesson } : {}), ...(h.style ? { style: h.style } : {}), ...(h.lang ? { lang: h.lang } : {}), marks, seen: seen.map((s) => s.lesson), asked };
+  }
+  async marks(who: string, doc: string): Promise<Mark[]> {
+    return (await this.db.all<Mark>('select way, lesson, step from marks where who = ? and doc = ? order by at desc', who, doc)).map((m) => ({ ...m, step: Number(m.step) }));
   }
   /** Takes docs out of the history, with everything that somebody did in them. */
   async forget(who: string, doc: string): Promise<void> {
-    await this.db.whole(['history', 'seen', 'asked', 'owners', 'wishes'].map((t) => ({ sql: `delete from ${t} where who = ? and doc = ?`, values: [who, doc] })));
+    await this.db.whole(['history', 'marks', 'seen', 'asked', 'owners', 'wishes'].map((t) => ({ sql: `delete from ${t} where who = ? and doc = ?`, values: [who, doc] })));
   }
 
   /** Deletes a person and everything about them. Payments stay for the books, but nothing in them leads to the person. Gives back the files that belong to nobody any more. */
   async remove(who: string): Promise<string[]> {
     const alone = await this.alone(who);
     await this.db.whole([
-      ...['logins', 'visits', 'passes', 'history', 'seen', 'asked', 'owners', 'places', 'wishes', 'helpers'].map((t) => ({ sql: `delete from ${t} where who = ?`, values: [who] })),
+      ...['logins', 'visits', 'passes', 'history', 'marks', 'seen', 'asked', 'owners', 'places', 'wishes', 'helpers'].map((t) => ({ sql: `delete from ${t} where who = ?`, values: [who] })),
       { sql: "update payments set who = '' where who = ?", values: [who] },
       { sql: 'delete from talks where substr(lesson, 1, ?) = ?', values: [who.length + 1, `${who}~`] },
       { sql: 'delete from people where id = ?', values: [who] },
@@ -190,6 +200,7 @@ export class Accounts {
   }
 }
 
+const MARK = ['who', 'doc', 'way', 'lesson', 'step', 'at'];
 const nameOf = (l: Login): string => (l.name ?? '').trim().slice(0, 80);
 const once = <T>(list: T[], key: (t: T) => string): T[] => [...new Map(list.map((t) => [key(t), t])).values()];
 /** New rows go in, and what is there stays as it is. */

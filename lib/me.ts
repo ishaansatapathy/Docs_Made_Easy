@@ -8,13 +8,19 @@ export interface Me { ways: { id: 'google'; name: string; /** We have the keys f
 export type AppNow = { state: 'none' } | { state: 'away' | 'there' | 'writing'; app: string; open: number; title?: string };
 /** Docs that somebody has opened, and how far they are. */
 export interface Doc { doc: string; title: string; host: string; pages: number; lessons: number; seen: number; opened: number }
+/** The two ways through docs: all of them in one go, or chapter by chapter. */
+export type Way = 'all' | 'parts';
+/** A lesson, and the step in it from 0. */
+export interface Spot { lesson: string; step: number }
+/** Where somebody has stopped, for each way. way: the one that was used last. */
+export interface Marks { way?: Way; all?: Spot; parts?: Spot }
 /** Where somebody was in some docs. */
-export interface Place { lesson?: string; style?: string; lang?: string; seen: string[]; asked: Question[] }
+export interface Place { lesson?: string; style?: string; lang?: string; /** The one that was used last comes first. */ marks: (Spot & { way: Way })[]; seen: string[]; asked: Question[] }
 interface Question { id: string; lesson: string; question: string; style: string; lang: string }
-interface Notes { before?: boolean; docs?: { doc: string; lesson?: string; style?: string; lang?: string; seen?: string[] }[]; asked?: Question[] }
+interface Notes { before?: boolean; docs?: { doc: string; mark?: Spot & { way: Way }; lesson?: string; style?: string; lang?: string; seen?: string[] }[]; asked?: Question[] }
 
 /** The notes that belong to a person, and not to the computer. */
-const OURS = ['last ', 'seen ', 'asked '] as const;
+const OURS = ['last ', 'mark ', 'seen ', 'asked '] as const;
 const notes = (kind: (typeof OURS)[number]): string[] => Object.keys(localStorage).filter((k) => k.startsWith(kind)).map((k) => k.slice(kind.length));
 export function clearNotes(): void {
   for (const kind of OURS) for (const id of notes(kind)) localStorage.removeItem(`${kind}${id}`);
@@ -31,6 +37,9 @@ async function settle({ person }: Me): Promise<void> {
   await call('/api/me/history', { json: { before: true, asked: asked.slice(0, 100) } satisfies Notes });
   for (const doc of new Set([...notes('last '), ...notes('seen ')])) {
     const lesson = note(`last ${doc}`, '');
+    const marks = marksOf(doc);
+    // The way that was used last comes last, so it is the newest in the account too.
+    for (const way of marks.way === 'all' ? ['parts', 'all'] as const : ['all', 'parts'] as const) if (marks[way]) await call('/api/me/history', { json: { before: true, docs: [{ doc, mark: { way, ...marks[way] } }] } satisfies Notes });
     await call('/api/me/history', { json: { before: true, docs: [{ doc, seen: note<string[]>(`seen ${doc}`, []).slice(0, 2000), ...(lesson ? { lesson } : {}) }] } satisfies Notes });
   }
   saveNote('account', person.id);
@@ -62,6 +71,15 @@ export function useMe(): Me | undefined {
 /** Notes something in the account, if there is one. A lesson never waits for it. */
 export const tell = (what: Notes): void => void me().then(({ person }) => (person ? call('/api/me/history', { json: what }) : undefined)).catch(() => undefined);
 
+export const marksOf = (doc: string): Marks => note<Marks>(`mark ${doc}`, {});
+/** Remembers where somebody is now, here and in the account. */
+export function setMark(doc: string, way: Way, spot: Spot): void {
+  saveNote(`mark ${doc}`, { ...marksOf(doc), way, [way]: spot });
+  tell({ docs: [{ doc, mark: { way, ...spot } }] });
+}
+
+/** The docs that were opened since this page came. After that this browser knows more than what came with the page. */
+const opened = new Set<string>();
 /** Brings along where the person was in these docs on another device. True as soon as that is clear. */
 export function usePlace(doc: string, on: boolean, first?: Place): boolean {
   const [there, setThere] = useState('');
@@ -70,10 +88,11 @@ export function usePlace(doc: string, on: boolean, first?: Place): boolean {
     let gone = false;
     const get = async (): Promise<void> => {
       if (!(await me()).person) return;
-      const now = first ?? (await call<Place>(`/api/me/history?doc=${encodeURIComponent(doc)}`));
+      const now = first && !opened.has(doc) ? first : (await call<Place>(`/api/me/history?doc=${encodeURIComponent(doc)}`));
       if (gone) return;
       if (now.lesson) saveNote(`last ${doc}`, now.lesson);
-      if (now.style && now.lang) saveNote('how', { style: now.style, lang: now.lang });
+      if (now.marks[0]) saveNote(`mark ${doc}`, { way: now.marks[0].way, ...Object.fromEntries(now.marks.map(({ way, ...spot }) => [way, spot])) });
+      if (now.style && now.lang) saveNote('how', { ...note<object>('how', {}), style: now.style, lang: now.lang });
       saveNote(`seen ${doc}`, [...new Set([...note<string[]>(`seen ${doc}`, []), ...now.seen])]);
       const by = new Map<string, Omit<Question, 'lesson'>[]>();
       for (const { lesson, ...q } of now.asked) by.set(lesson, [...(by.get(lesson) ?? []), q]);
@@ -82,6 +101,7 @@ export function usePlace(doc: string, on: boolean, first?: Place): boolean {
     };
     // Without an answer the lesson starts with what this browser knows.
     void Promise.race([get().catch(() => undefined), new Promise((ok) => setTimeout(ok, 3000))]).then(() => {
+      opened.add(doc);
       if (!gone) setThere(doc);
     });
     return () => {

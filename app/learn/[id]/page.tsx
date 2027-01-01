@@ -19,5 +19,5 @@ export default async function Page(props: PageProps<'/learn/[id]'>) {
   const who = await visitorHere();
   const doc = who ? await docOf(who, id) : undefined;
   const [first, place] = who && doc ? await Promise.all([pageOf(store(), doc, who), store().people.place(who, id)]) : [];
-  return <Suspense fallback={<Empty />}><Classroom key={id} id={id} {...(first ? { first, place: place ?? { seen: [], asked: [] } } : {})} /></Suspense>;
+  return <Suspense fallback={<Empty />}><Classroom key={id} id={id} {...(first ? { first, place: place ?? { marks: [], seen: [], asked: [] } } : {})} /></Suspense>;
 }
