@@ -7,9 +7,40 @@ A link or a file goes in, lessons come out: a voice that explains, and a board t
 3. **Write** (`prompt`, `ai`, `talk`, `write`): an AI gets the blocks of one lesson and one way of teaching from `teaching/`. It gives back what is said, and for every step a list of what is drawn.
 4. **Check** (`check`): plain rules, no AI. Is every block taught? Is every number and name from the docs? Can it be spoken and drawn? Mistakes go back to the writer, two times at most.
 5. **Draw** (`layout`, `widths`, `timing`): our own code finds the places, so nothing lies on something else. Everything appears on the word that names it.
-6. **Speak** (`voice`): our own voices speak it for nothing, whenever somebody has turned the voice on. They run as a program of their own (`VOICE_URL`, the voice lab on this computer while we build), because they need a graphics card. It writes short names the way they are spoken (C, CLI, C++), speaks all sentences at once, listens to itself, says again what came out wrong, and gives the time of every word. If it does not run, there is no voice, and nothing is bought instead.
+6. **Speak** (`voice`): our own voices speak it for nothing, whenever somebody has turned the voice on. They run as a program of their own (`VOICE_URL`, the voice lab on this computer while we build), because they need a graphics card. Online the site has none: see "The voices at home". It writes short names the way they are spoken (C, CLI, C++), speaks all steps of a lesson at once, listens to itself, says again what came out wrong, and gives the time of every word. If it does not run, there is no voice, and nothing is bought instead.
    Without `VOICE_URL` ElevenLabs speaks. That costs credits: recorded only if somebody has said yes, to this one lesson or to all lessons of the docs. Both show the credits first, and that number is never crossed. The total for docs stands in `voices` in the database.
-7. **Answer** (`doubt`): a question is looked up in the docs, and the answer is a short lesson from these places, with links to them.
+7. **Answer** (`doubt`): a question is looked up in the docs, and the answer is a short lesson from these places, with links to them. The writer also gets what was said until the lesson was stopped, so "why this and not that?" can be understood. Four buttons ask for the same step in another way: as a story, in code, as a diagram, or "what if?" (`lib/ways`). Docs often do not say why. Then the AI may say it from what it knows, and the page says that it did.
+
+## Two ways through docs
+
+- **The complete docs at once**: one lesson flows into the next, without a click. **Chapter by chapter**: the person picks every lesson. Thanks, links and the like are only in the list.
+- **Each way has a mark of its own** (`marks` in `accounts`, `lib/me`): the lesson and its step. It is set at every step, in the browser and in the account, so somebody goes on exactly there, on every device.
+- **Nobody waits between two lessons** (`Ahead` in the classroom): with the second step of a lesson the next one is written and recorded, in the complete docs the next two. What somebody has opened always comes first (`ahead` in `wishes`).
+
+## The pace
+
+- **About 150 words a minute** (`lib/pace`), with all rests. In a lecture it is 200, but there every thought comes twice.
+- **The writer gets room**: more words for the same docs, and only one new idea in a step (`prompt`).
+- **The voice itself speaks slowly**: it was trained once more, only with passages where the teachers take their time. What is still missing goes into the vowels, like a person does it: a "k" or "t" keeps its length, and so does every silence (`slower` in `flow`).
+- **Every sentence is finished before the next one begins** (`flow` in the voice lab), and goes on from the one before. So the lab knows where a sentence is over, and says it (`rests`). Only there `rested` in `pipeline/record` puts more silence in, after a sentence, a question and a step. Never look for quiet places in the sound for that: in "packet" there is one before the k.
+- **The person chooses** slow, normal or fast. Voice and board change together. Slow is a recording of its own (`pace=slow`), in which the voice takes more time for every word. Until it is there, the lesson runs on in the recording it has. Fast is the normal recording, played faster.
+- `MANNER` in `voice` goes up when the rests change: then every lesson is mixed again from the kept sound, without the graphics card. `TRAINED` in `pipeline/own` goes up when the voices change: then everything is spoken again.
+- **Short forms are spoken in full** (`aloud`): `req.body` is "request dot body", `useState` is "use state", `/users/:id` is "slash users slash I D". The page still shows the code as it is.
+
+## Choosing a teacher
+
+`components/Voices` shows the two teachers one under the other, and below them a list of more voices, like the alarm tones of a phone: a tap plays a voice and chooses it. It opens before the first lesson and whenever somebody wants another voice. The words are in `lib/samples`, `node --env-file=.env --import ./engine/node.mjs pipeline/samples.mjs` has them spoken.
+
+The voices of the list stand in `lib/speakers`. All of them read the same calm lesson, so another voice only takes a new recording and never a new lesson. A voice speaks as soon as the voice lab has it and its name stands in `SPEAKERS` in `pipeline/own.mjs`. Until then the list says that it has no voice yet.
+
+## Two languages, one board
+
+A lesson is drawn once. In the other language the board, the names of the steps and everything written there stay, and only the words change (`retell`, `retellLesson` in `write`).
+
+- **How the drawing finds the new words**: every word on which something appears carries a mark, `{1}`, `{2}`. The AI puts the same marks into its own sentences. If it forgets one, the same technical word is looked for, else the thing comes about as late as before.
+- **Texts on the board are English in every language**, like in real code. A Hinglish lesson from before, with Hindi words on its board, is not used for English.
+- **While the words change**, the lesson runs on in the language it has. The new one takes over at the same step.
+- **Hindi for the voice** (`hindi`): the page shows Latin letters, but a voice reads Hindi only in Devanagari. We spell the words ourselves in a few milliseconds, without an AI: a list of 7,500 Hindi words, how each of them sounds, and the most likely way through the sentence, because "log" is people in one and a line in the console in the other. On the lessons that were spelled by hand 99.6% of the words are right. `pipeline/hindi` makes the list again, a wrong word is corrected there.
 
 ## What is shared
 
@@ -43,7 +74,7 @@ With an own key the person pays a company for its API. With the connector their 
 
 - **Claude**: the app, claude.ai and Claude Code, with every plan.
 - **ChatGPT and Codex**: the ChatGPT app on the computer, Codex in the editor and in the terminal, with every plan. chatgpt.com only with Business, Enterprise and Edu, or once OpenAI has taken us into its directory.
-- **It turns the work around.** We do not ask an AI, the AI asks us: `/mcp` is a server for the Model Context Protocol (`tools`). It has six tools: `open_docs`, `writing_rules`, `get_lesson`, `save_lesson`, `correct_lesson` and `wait_for_lesson`. Reading, cutting, checking and drawing stay here. What we send for one lesson is about 1,000 tokens, and once in a chat 2,000 for the rules.
+- **It turns the work around.** We do not ask an AI, the AI asks us: `/mcp` is a server for the Model Context Protocol (`tools`). It has seven tools: `open_docs`, `writing_rules`, `get_lesson`, `wait_for_lesson`, `save_lesson` and `correct_lesson`, and for less work `save_words` (the same lesson in the other language). Reading, cutting, checking and drawing stay here. What we send for one lesson is about 1,000 tokens, and once in a chat 2,000 for the rules.
 - **A click on the page reaches the app** (`wishes`). A website cannot start anything in somebody's app. So a click on a lesson, a style or a question puts a wish into the database, and the app takes it over the tool `wait_for_lesson`. The person writes "Write my lessons with Docs Made Easy" there once.
 - **Claude Code stays connected** as long as its window is open. It holds one call open for up to two hours, puts it into the background by itself and wakes up when it ends, so waiting uses nothing of the plan. A sign of life every 25 seconds keeps the line from being cut. After twelve hours without a wish it stops.
 - **All other apps** have to ask again every 45 seconds (`ENGINE_LISTEN`), because Codex gives up after 60. Every time costs a little, so they stop after ten minutes.
@@ -95,6 +126,26 @@ Measured on a laptop with 1,000 people who are connected at the same time, each 
 
 With 50 readers who ask without a break: 420 to 510 courses, 490 lessons or 780 parts of a voice a second, the slowest 5% wait 0.14 seconds. The writing of new lessons is what is slow, and the AI decides how slow.
 
+## Going online
+
+One server with 2 GB of memory and Ubuntu is enough: the site in one image, and Caddy in front of it for https (`Dockerfile`, `deploy/`). The database is a Postgres outside, for example at Neon, best in the same region. The graphics card stays at home.
+
+1. Let the domain point to the address of the server, and open the ports 80 and 443 there. Port 22 only for yourself.
+2. `npm run deploy -- --first ubuntu@<address>` gets a new server ready. Everything after `--` goes to ssh, so `-i key.pem` works too.
+3. Write `docs/.env` on the server, with the names from `.env.example`. Needed are `SITE`, `DATABASE_URL`, `GOOGLE_ID`, `GOOGLE_SECRET` and `VOICE_KEY`. For selling also the live keys of Razorpay and `RAZORPAY_HOOK`. Leave `VOICE_URL` out.
+4. Add `<our address>/api/auth/google/callback` to the client at Google.
+5. `npm run deploy -- ubuntu@<address>` sends the site, builds it and starts it. The same command brings every new version. If it does not start, the one before comes back.
+
+The pictures are not on GitHub, so they are sent from this computer. Keys are never sent, and the command says which one is missing.
+
+## The voices at home
+
+`npm run studio -- https://<our address>` on the computer with the voice lab asks the site for lessons to speak, and brings back the recordings (`studio`, `pipeline/studio`).
+
+- **Nothing at home is open to the internet**: the computer calls the site, never the other way round. Both have to know the same `VOICE_KEY`.
+- **If it is switched off**, new lessons have no voice for that time, and the page does not offer one. What was recorded once is on the server and always plays.
+- **More than one** may run at the same time. If one goes away in the middle, another one gets its lesson.
+
 ## More than one server
 
 One server and one file are enough for the start. For more servers these parts have to change, and nothing else:
@@ -121,6 +172,8 @@ One server and one file are enough for the start. For more servers these parts h
 - `npm run docs -- --give <email>`: puts all docs from the web into the history of this person, even before they have ever signed in
 - `npm run docs -- --places <email> <number>`: gives a person more docs
 - `npm run docs -- --move`: brings the database of this computer to the server that `DATABASE_URL` names
+- `npm run deploy -- <server>`: brings the site to the server
+- `npm run studio -- <our address>`: speaks for the site from the computer with the voices
 - `npm test`: all tests, without internet and without AI
 - `npm run test:server`: the same on Postgres, which runs inside of the test
 
@@ -128,8 +181,9 @@ One server and one file are enough for the start. For more servers these parts h
 
 They stand in `.env`, see `.env.example`. There is no AI key of ours: everybody brings their own AI, with a key or with a connected app. A key stays in the browser and is never saved here. In development Ollama on this computer can be chosen too.
 
-- `VOICE_SOFT`, `VOICE_SOFT_EN`: who speaks the soft lessons. Without it they are silent.
+- `VOICE_SOFT`, `VOICE_SOFT_EN`: a voice of ElevenLabs for the calm lessons, as long as we have none of our own. Without both they are silent.
 - `VOICE_URL`: where our own voices run. An empty value turns them off.
+- `VOICE_KEY`: a long made-up word that the site and the computer with the voices share, at least 32 letters
 - `VOICE_PER_DAY`: how many voice credits may be spent on one day. Online nothing is recorded without it.
 - `SITE`: our own address online, like `https://example.com`. Logins come back there.
 - `ENGINE_DATA`: the folder for the database and the recordings, else `data/`
