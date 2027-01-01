@@ -138,5 +138,40 @@
     "h": 672,
     "n": 8,
     "hold": 0.5041
+  },
+  "meera-bust": {
+    "src": "/art/meera-bust.webp",
+    "w": 604,
+    "h": 672,
+    "n": 8,
+    "hold": 0.5104
+  },
+  "zoya-bust": {
+    "src": "/art/zoya-bust.webp",
+    "w": 603,
+    "h": 672,
+    "n": 8,
+    "hold": 0.5143
+  },
+  "dada-bust": {
+    "src": "/art/dada-bust.webp",
+    "w": 610,
+    "h": 672,
+    "n": 8,
+    "hold": 0.5046
+  },
+  "rohan-bust": {
+    "src": "/art/rohan-bust.webp",
+    "w": 593,
+    "h": 672,
+    "n": 8,
+    "hold": 0.5035
+  },
+  "arjan-bust": {
+    "src": "/art/arjan-bust.webp",
+    "w": 603,
+    "h": 672,
+    "n": 8,
+    "hold": 0.5034
   }
 }

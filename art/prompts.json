@@ -128,6 +128,56 @@
    "prompt": "The picture shows the drawing style, the size and the place of a big bust in every cell. Draw ANOTHER person in exactly this style and size: an invented calm young Indian woman, a kind teacher who speaks softly. Black shoulder-length hair tucked behind one ear, soft eyebrows, round thin glasses, a flat mint green #8FCFAE hoodie with two white strings. She does not look like the man and wears no jacket. A big bust: from the top of the hair down to the middle of the chest, both shoulders fully visible, cut off at the bottom by one straight horizontal line, head facing us. Nothing in her hands in any frame. Head, shoulders and chest stay in exactly the same place in all frames.\nFrame 1: calm, slight smile, looking at us, arms down, no hands visible. Frame 2: talking, mouth a little open, arms down. Frame 3: talking, mouth open, one open hand comes up in front of the shoulder, palm up. Frame 4: talking, mouth half open, other shape, head tilted a little. Frame 5: thinking, eyes look to the side, lips closed. Frame 6: talking softly, eyebrows up, both open hands in front of the chest. Frame 7: warm smile. Frame 8: calm, slight smile, eyes closed for a breath, arms down."
   },
   {
+   "id": "meera-bust",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/soft-bust.png"
+   ],
+   "prompt": "The picture shows the drawing style, the size and the place of a big bust in every cell. Draw ANOTHER person in exactly this style and size: an invented warm Indian woman of about 45 years, a patient teacher. Black hair in a low bun with one thin white strand, a small round bindi, small earrings, no glasses, a flat terracotta #E08A6B kurta with a plain white dupatta over one shoulder. This person does not look like the woman in the picture and wears no mint green hoodie. The only colour is the named one. A big bust: from the top of the hair down to the middle of the chest, both shoulders fully visible, cut off at the bottom by one straight horizontal line, head facing us. Nothing in her hands in any frame. Head, shoulders and chest stay in exactly the same place in all frames.\nFrame 1: calm, slight smile, looking at us, arms down, no hands visible. Frame 2: talking, mouth a little open, arms down. Frame 3: talking, mouth open, one open hand comes up in front of the shoulder, palm up. Frame 4: talking, mouth half open, other shape, head tilted a little. Frame 5: thinking, eyes look to the side, lips closed. Frame 6: talking, eyebrows up, both open hands in front of the chest. Frame 7: warm smile. Frame 8: calm, slight smile, eyes closed for a breath, arms down."
+  },
+  {
+   "id": "zoya-bust",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/soft-bust.png"
+   ],
+   "prompt": "The picture shows the drawing style, the size and the place of a big bust in every cell. Draw ANOTHER person in exactly this style and size: an invented lively young Indian woman of about 22 years. Big curly black hair, big headphones around her neck, no glasses, a flat lilac #B9A5E2 T-shirt. This person does not look like the woman in the picture and wears no mint green hoodie. The only colour is the named one. A big bust: from the top of the hair down to the middle of the chest, both shoulders fully visible, cut off at the bottom by one straight horizontal line, head facing us. Nothing in her hands in any frame. Head, shoulders and chest stay in exactly the same place in all frames.\nFrame 1: calm, slight smile, looking at us, arms down, no hands visible. Frame 2: talking, mouth a little open, arms down. Frame 3: talking, mouth open, one open hand comes up in front of the shoulder, palm up. Frame 4: talking, mouth half open, other shape, head tilted a little. Frame 5: thinking, eyes look to the side, lips closed. Frame 6: talking, eyebrows up, both open hands in front of the chest. Frame 7: warm smile. Frame 8: calm, slight smile, eyes closed for a breath, arms down."
+  },
+  {
+   "id": "dada-bust",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/soft-bust.png"
+   ],
+   "prompt": "The picture shows the drawing style, the size and the place of a big bust in every cell. Draw ANOTHER person in exactly this style and size: an invented kind Indian man of about 65 years, calm like a grandfather who tells stories. Short white hair, drawn plain white with a few black lines, a full white moustache, no beard, thin round glasses low on the nose, a flat olive green #A9B665 waistcoat over a white kurta. This person does not look like the woman in the picture and wears no mint green hoodie. The only colour is the named one. A big bust: from the top of the hair down to the middle of the chest, both shoulders fully visible, cut off at the bottom by one straight horizontal line, head facing us. Nothing in her hands in any frame. Head, shoulders and chest stay in exactly the same place in all frames.\nFrame 1: calm, slight smile, looking at us, arms down, no hands visible. Frame 2: talking, mouth a little open, arms down. Frame 3: talking, mouth open, one open hand comes up in front of the shoulder, palm up. Frame 4: talking, mouth half open, other shape, head tilted a little. Frame 5: thinking, eyes look to the side, lips closed. Frame 6: talking, eyebrows up, both open hands in front of the chest. Frame 7: warm smile. Frame 8: calm, slight smile, eyes closed for a breath, arms down."
+  },
+  {
+   "id": "rohan-bust",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/soft-bust.png"
+   ],
+   "prompt": "The picture shows the drawing style, the size and the place of a big bust in every cell. Draw ANOTHER person in exactly this style and size: an invented relaxed young Indian man of about 25 years. Messy curly black hair, clean shaven, no glasses, a flat coral #F0897A hoodie with two white strings. This person does not look like the woman in the picture and wears no mint green hoodie. The only colour is the named one. A big bust: from the top of the hair down to the middle of the chest, both shoulders fully visible, cut off at the bottom by one straight horizontal line, head facing us. Nothing in her hands in any frame. Head, shoulders and chest stay in exactly the same place in all frames.\nFrame 1: calm, slight smile, looking at us, arms down, no hands visible. Frame 2: talking, mouth a little open, arms down. Frame 3: talking, mouth open, one open hand comes up in front of the shoulder, palm up. Frame 4: talking, mouth half open, other shape, head tilted a little. Frame 5: thinking, eyes look to the side, lips closed. Frame 6: talking, eyebrows up, both open hands in front of the chest. Frame 7: warm smile. Frame 8: calm, slight smile, eyes closed for a breath, arms down."
+  },
+  {
+   "id": "arjan-bust",
+   "style": "sheet",
+   "aspect": "16:9",
+   "size": "2K",
+   "refs": [
+    "art/raw/soft-bust.png"
+   ],
+   "prompt": "The picture shows the drawing style, the size and the place of a big bust in every cell. Draw ANOTHER person in exactly this style and size: an invented friendly Sikh man of about 35 years. A neatly tied flat teal #4FB0AE turban, a full neat black beard and moustache, no glasses, a plain white shirt with a small collar. This person does not look like the woman in the picture and wears no mint green hoodie. The only colour is the named one. A big bust: from the top of the hair down to the middle of the chest, both shoulders fully visible, cut off at the bottom by one straight horizontal line, head facing us. Nothing in her hands in any frame. Head, shoulders and chest stay in exactly the same place in all frames.\nFrame 1: calm, slight smile, looking at us, arms down, no hands visible. Frame 2: talking, mouth a little open, arms down. Frame 3: talking, mouth open, one open hand comes up in front of the shoulder, palm up. Frame 4: talking, mouth half open, other shape, head tilted a little. Frame 5: thinking, eyes look to the side, lips closed. Frame 6: talking, eyebrows up, both open hands in front of the chest. Frame 7: warm smile. Frame 8: calm, slight smile, eyes closed for a breath, arms down."
+  },
+  {
    "id": "chai-pour",
    "style": "scene",
    "aspect": "16:9",
