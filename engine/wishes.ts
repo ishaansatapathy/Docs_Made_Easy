@@ -3,7 +3,7 @@ import type { Lang, Style } from '../lib/class/types';
 import { put, type Db } from './db';
 import { tell } from './news';
 
-/** id: the lesson, or the name of an answer. ahead: 1 if nobody waits for it yet. helpers: when the app of somebody asked the last time, and since when it has had nothing to do. */
+/** id: the lesson, or the name of an answer. ahead: 0 if somebody waits for it, 1 for the next lesson, 2 for the one after it. helpers: when the app of somebody asked the last time, and since when it has had nothing to do. */
 export const WISHES = `
 create table if not exists wishes (who text not null, id text not null, style text not null, lang text not null, lesson text not null, doc text not null, question text, ahead int not null, state text not null, made bigint not null, at bigint not null, primary key (who, id, style, lang)) without rowid;
 create table if not exists helpers (who text primary key, idle bigint not null, seen bigint not null) without rowid;
@@ -30,14 +30,14 @@ export class Wishes {
     this.db = db;
   }
   /** Somebody wants this. If the same lesson is wanted in another style now, the one before is not needed any more. */
-  async ask(who: string, w: Wanted, ahead = false, now = Date.now()): Promise<void> {
+  async ask(who: string, w: Wanted, ahead = 0, now = Date.now()): Promise<void> {
     const old = await this.get(who, w);
     // Asked for again: it comes first, and what was only written ahead is really wanted now.
     if (old) {
-      await this.db.run('update wishes set ahead = ?, made = ? where who = ? and id = ? and style = ? and lang = ?', ahead ? old.ahead : 0, now, who, w.id, w.style, w.lang);
+      await this.db.run('update wishes set ahead = ?, made = ? where who = ? and id = ? and style = ? and lang = ?', Math.min(old.ahead, ahead), now, who, w.id, w.style, w.lang);
       return tell(`who ${who}`);
     }
-    const steps = put('wishes', ['who', 'id', 'style', 'lang', 'lesson', 'doc', 'question', 'ahead', 'state', 'made', 'at'], [[who, w.id, w.style, w.lang, w.lesson, w.doc, w.question ?? null, ahead ? 1 : 0, 'open', now, now]], ['who', 'id', 'style', 'lang']);
+    const steps = put('wishes', ['who', 'id', 'style', 'lang', 'lesson', 'doc', 'question', 'ahead', 'state', 'made', 'at'], [[who, w.id, w.style, w.lang, w.lesson, w.doc, w.question ?? null, ahead, 'open', now, now]], ['who', 'id', 'style', 'lang']);
     await this.db.whole([
       { sql: 'delete from wishes where made < ?', values: [now - OLD] },
       { sql: "delete from wishes where who = ? and id = ? and state = 'open'", values: [who, w.id] },

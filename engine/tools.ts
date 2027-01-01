@@ -15,9 +15,10 @@ import { Refused } from './net';
 import { selling, testing } from './pay';
 import { PlanError } from './plans';
 import { rules, task } from './prompt';
-import { store, type DocRow } from './store';
+import { store, type DocRow, type LessonRow } from './store';
 import type { WishRow } from './wishes';
-import { handIn, piecesOf, placeOf, written } from './write';
+import { scriptOf, speak } from './voice';
+import { handIn, piecesOf, placeOf, retellIn, toRetellIn, twinOf, written } from './write';
 
 const ABOUT = `Docs Made Easy turns the docs of any technology into short lessons. A voice explains, and a board draws itself.
 You write the lessons. Docs Made Easy reads the docs, gives you the material, checks what you hand in and draws the board.
@@ -25,6 +26,7 @@ You write the lessons. Docs Made Easy reads the docs, gives you the material, ch
 2. writing_rules, once in a chat for each style and language.
 3. get_lesson gives you the material of the next lesson. Write it, and hand it in with save_lesson.
 4. If save_lesson names points to correct, correct them with correct_lesson.
+A lesson that is there in the other language already keeps its board. Then the material says so, and you only hand in its new words, with save_words.
 5. Give the person the link to the finished lesson. They watch it there, so do not write the lesson into the chat.
 If the person asks you to write their lessons without naming docs, like "Write my lessons", they choose on the website. Then call wait_for_lesson. It gives you what they have just opened there. Write it, hand it in, and call wait_for_lesson again, until it tells you to stop. In between say nothing, or only a few words.
 wait_for_lesson may stay open for hours, because it waits for the person and not for us. That is right so. If your app moves it to the background, end your turn without a word: you hear by yourself when there is something to write. Never open it twice. If the line breaks, open it once more.
@@ -62,6 +64,12 @@ const lesson = z.string().max(60).describe('The id of the lesson, from get_lesso
 /** What an app gets to write. */
 const sheet = (id: string, style: Style, lang: Lang, work: string): string => `lesson: ${id}, style: ${style}, lang: ${lang}
 Write it by the writing_rules of this style and language, and hand it in with save_lesson.
+
+${work}`;
+
+/** The same for a lesson that is there in the other language. */
+const wordsOnly = (id: string, style: Style, lang: Lang, work: string): string => `lesson: ${id}, style: ${style}, lang: ${lang}
+This lesson is there in the other language already, and its board stays. You only write its words, and hand them in with save_words. You do not need writing_rules for it.
 
 ${work}`;
 
@@ -164,6 +172,13 @@ function serve(who: string, app: string, site: string, later: (work: Promise<unk
 
 Here you do not answer with JSON in the chat. Hand the lesson in with the tool save_lesson, which has the same fields.`));
 
+  /** What there is to do for a lesson: all of it, or only its words. */
+  const lessonWork = async (row: LessonRow, style: Style, lang: Lang): Promise<string> => {
+    const twin = await twinOf(store(), row, style, lang, who);
+    if (twin) return wordsOnly(row.id, style, lang, await toRetellIn(store(), row, style, lang, twin.talk));
+    const [pieces, where] = await Promise.all([piecesOf(store(), row), placeOf(store(), row)]);
+    return sheet(row.id, style, lang, task(where, pieces));
+  };
   server.registerTool('get_lesson', {
     title: 'Get the material of a lesson',
     description: 'Gives you the piece of the docs that one lesson teaches, and what the lesson has to do. Without a lesson id you get the next one that is not written yet.',
@@ -178,8 +193,7 @@ Here you do not answer with JSON in the chat. Hand the lesson in with the tool s
     const all = await store().talk(id, lang, style);
     if (all?.state === 'ready' && all.hash === row.hash) return `Everybody has this lesson already, there is nothing to write. The person can watch it here: ${pageOf(row.doc, id, way)}`;
     await place(row.doc);
-    const [pieces, where] = await Promise.all([piecesOf(store(), row), placeOf(store(), row)]);
-    return sheet(id, style, lang, task(where, pieces));
+    return lessonWork(row, style, lang);
   }));
 
   /** What to write for a wish. Nothing, if it is there already or cannot be written any more. */
@@ -187,17 +201,17 @@ Here you do not answer with JSON in the chat. Hand the lesson in with the tool s
     const row = await lessonFor(w.lesson);
     await place(row.doc);
     if (w.question) {
-      const { pieces, place: where } = await material(store(), { question: w.question, lesson: row });
+      const mark = (await store().people.marks(who, row.doc)).find((m) => m.lesson === row.id);
+      const { pieces, place: where } = await material(store(), { question: w.question, lesson: row, style: w.style, lang: w.lang, reader: who, ...(mark ? { at: mark.step } : {}) });
       return `The person has a question.\n${sheet(w.id, w.style, w.lang, task(where, pieces))}`;
     }
     const there = await written(store(), row, w.style, w.lang, who);
     if (there?.state === 'ready' && there.hash === row.hash) return undefined;
-    const [pieces, where] = await Promise.all([piecesOf(store(), row), placeOf(store(), row)]);
-    return sheet(w.id, w.style, w.lang, task(where, pieces));
+    return lessonWork(row, w.style, w.lang);
   };
   server.registerTool('wait_for_lesson', {
     title: 'Wait for the next lesson',
-    description: 'Call this first when the person writes "Write my lessons" or "Write my lessons with Docs Made Easy" and names no docs. Do not ask them which docs: they choose on the website. Gives you what they have just opened or asked there: the material of a lesson, or of an answer to their question. If there is nothing yet, it waits. In some apps that takes hours and goes on in the background: then end your turn, you hear when there is something. Write what you get, hand it in with save_lesson, and call this again, until it tells you to stop.',
+    description: 'Call this first when the person writes "Write my lessons" or "Write my lessons with Docs Made Easy" and names no docs. Do not ask them which docs: they choose on the website. Gives you what they have just opened or asked there: the material of a lesson, or of an answer to their question. If there is nothing yet, it waits. In some apps that takes hours and goes on in the background: then end your turn, you hear when there is something. Write what you get, hand it in with the tool that it names, and call this again, until it tells you to stop.',
     inputSchema: z.object({}),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, (_, ctx) => words(async () => {
@@ -243,24 +257,25 @@ Here you do not answer with JSON in the chat. Hand the lesson in with the tool s
     return 'Stop here. The person has opened nothing new for a long time. Tell them in one sentence: when they want more lessons, they only have to write "Write my lessons" again.';
   }));
 
-  /** What the app hears after it has handed something in. */
-  const handed = (o: { lesson: string; style: Style; lang: Lang }, given: unknown, fix: boolean): Promise<Answer> => words(async () => {
+  /** What the app hears after it has handed something in. how: a whole lesson, some steps of it, or its words in the other language. */
+  const handed = (o: { lesson: string; style: Style; lang: Lang }, given: unknown, how: 'all' | 'fix' | 'words'): Promise<Answer> => words(async () => {
     limit(who, 'write');
     const wanted = { id: o.lesson, style: o.style, lang: o.lang };
     const wish = await wishes.get(who, wanted);
     const doubt = o.lesson.startsWith('doubt-');
-    if (doubt && !wish?.question) throw new Refused('This question is not open any more.');
+    if (doubt && (!wish?.question || how === 'words')) throw new Refused('This question is not open any more.');
+    const fix = how === 'fix';
     const row = await lessonFor(doubt ? wish!.lesson : o.lesson);
     const way: Way = `${o.style}-${o.lang}`;
     await place(row.doc);
-    const { talk, letter } = doubt ? await answerIn(store(), { ...wanted, question: wish!.question!, lesson: row }, given, fix) : await handIn(store(), row, o.style, o.lang, who, given, fix);
+    const { talk, letter } = doubt ? await answerIn(store(), { ...wanted, question: wish!.question!, lesson: row, reader: who }, given, fix) : how === 'words' ? await retellIn(store(), row, o.style, o.lang, who, given) : await handIn(store(), row, o.style, o.lang, who, given, fix);
     if (wish) await (letter ? wishes.fixing(who, wanted) : wishes.done(who, wanted));
     if (wish) await wishes.heard(who, true);
     const page = pageOf(row.doc, row.id, way);
     const more = wish ? ' Now call wait_for_lesson again.' : '';
     if (!talk) return `Everybody has this lesson already, so yours was not needed. The person can watch it here: ${page}${more}`;
     if (selling()) await plans.take(who, row.doc, testing());
-    if (letter) return `It is saved, but it is not good yet. Correct it with correct_lesson.\n\n${letter}`;
+    if (letter) return `It is saved, but it is not good yet. Correct it with ${how === 'words' ? 'save_words' : 'correct_lesson'}.\n\n${letter}`;
     if (more) return `"${talk.title}" is ready, and it opens on their page by itself.${more}`;
     const next = nextOf(await courseOf(store(), (await mayOpen(row.doc)), who), way);
     return `"${talk.title}" is ready. The person can watch it here: ${page}\n${next ? `The next lesson that is not written yet: ${next.id} ${next.title}` : 'Now every lesson of these docs is written.'}`;
@@ -268,15 +283,21 @@ Here you do not answer with JSON in the chat. Hand the lesson in with the tool s
   server.registerTool('save_lesson', {
     title: 'Save a lesson',
     description: 'Hands in a whole lesson that you have written. It is checked against the docs and drawn. You get the link for the person, or the points to correct. Only this person sees it.',
-    inputSchema: z.object({ lesson, ...how, title: z.string().min(1).max(120).describe('The topic in 1 to 4 words'), steps: z.array(step).min(1).max(16).describe('4 to 7 steps'), skipped, question: z.object({ ask: z.string().max(500), answer: z.string().max(800) }).optional().describe('One short question that makes the learner think') }),
+    inputSchema: z.object({ lesson, ...how, title: z.string().min(1).max(120).describe('The topic in 1 to 4 words'), steps: z.array(step).min(1).max(16).describe('4 to 8 steps'), skipped, question: z.object({ ask: z.string().max(500), answer: z.string().max(800) }).optional().describe('One short question that makes the learner think') }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  }, ({ lesson: id, style, lang, ...talk }) => handed({ lesson: id, style, lang }, talk, false));
+  }, ({ lesson: id, style, lang, ...talk }) => handed({ lesson: id, style, lang }, talk, 'all'));
   server.registerTool('correct_lesson', {
     title: 'Correct a lesson',
     description: 'Hands in only the steps of a lesson that you have corrected after save_lesson.',
     inputSchema: z.object({ lesson, ...how, steps: z.array(step.extend({ nr: z.number().describe('The number of the step. 3.5 is a new step after step 3. A step with an empty "say" is taken out.') })).min(1).max(16), skipped }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-  }, ({ lesson: id, style, lang, ...fix }) => handed({ lesson: id, style, lang }, fix, true));
+  }, ({ lesson: id, style, lang, ...fix }) => handed({ lesson: id, style, lang }, fix, 'fix'));
+  server.registerTool('save_words', {
+    title: 'Save the words of a lesson',
+    description: 'Hands in only the words of a lesson that is there in the other language already. Its board stays as it is. Use it when the material of the lesson says so.',
+    inputSchema: z.object({ lesson, ...how, steps: z.array(z.string().min(1).max(3000)).min(1).max(16).describe('What the voice says in every step, all steps in the same order, with their marks like {1}'), question: z.object({ ask: z.string().min(1).max(500), answer: z.string().min(1).max(800) }).optional().describe('The question at the end and its answer, in the new language') }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, ({ lesson: id, style, lang, ...told }) => handed({ lesson: id, style, lang }, told, 'words'));
   return server;
 }
 

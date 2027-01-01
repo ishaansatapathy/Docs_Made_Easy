@@ -7,10 +7,12 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import type { DocRow, Store } from '../engine/store';
 import type { Written } from '../engine/write';
+import { lab as pretended } from './lab';
 import { open } from './open';
 
+const lab = await pretended();
 const folder = mkdtempSync(join(tmpdir(), 'connect-'));
-Object.assign(process.env, { ENGINE_DATA: folder, NODE_ENV: 'development', ENGINE_LISTEN: '1500', ENGINE_ALIVE: '200' });
+Object.assign(process.env, { ENGINE_DATA: folder, VOICE_KEPT: join(folder, 'kept'), NODE_ENV: 'development', ENGINE_LISTEN: '1500', ENGINE_ALIVE: '200', ELEVENLABS_API_KEY: '', VOICE_URL: lab.url });
 const store = await open(join(folder, 'docs.db'));
 (globalThis as { docsStore?: Store }).docsStore = store;
 const { appOf, Ask, callsItself, clientId } = await import('../engine/passes');
@@ -18,10 +20,12 @@ const { connector } = await import('../engine/tools');
 const { hash, ownName } = await import('../engine/store');
 const { Ear, tell } = await import('../engine/news');
 const { live } = await import('../engine/http');
+const { scriptOf, speak } = await import('../engine/voice');
 const { linesOpen } = await import('../engine/limits');
 const { NextRequest } = await import('next/server.js');
 after(async () => {
   await store.close();
+  lab.close();
   rmSync(folder, { recursive: true, force: true });
 });
 const { people } = store;
@@ -149,7 +153,7 @@ test('an app writes a lesson, corrects it, and only its person gets it', async (
   const hello = await send(me, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
   assert.match(String(hello.instructions), /You write the lessons/);
   const { tools } = await send(me, 'tools/list') as { tools: { name: string; title: string; annotations: object }[] };
-  assert.deepEqual(tools.map((t) => t.name), ['open_docs', 'writing_rules', 'get_lesson', 'wait_for_lesson', 'save_lesson', 'correct_lesson']);
+  assert.deepEqual(tools.map((t) => t.name), ['open_docs', 'writing_rules', 'get_lesson', 'wait_for_lesson', 'save_lesson', 'correct_lesson', 'save_words']);
   assert.ok(tools.every((t) => t.title && t.annotations));
 
   const list = await use(me, 'open_docs', { link: 'https://kettle.example/docs/heating' });
@@ -189,7 +193,7 @@ test('what somebody opens on the website is written by their app', async () => {
   assert.equal(await wishes.listens(me), true, 'the app is there now');
 
   // What the person waits for comes before what is only written ahead.
-  await wishes.ask(me, { id: two, ...how, lesson: two, doc }, true);
+  await wishes.ask(me, { id: two, ...how, lesson: two, doc }, 1);
   await wishes.ask(me, { id: one, ...how, lesson: one, doc });
   assert.match((await use(other, 'wait_for_lesson', {})).text, /Nothing new yet/, 'nobody gets the wish of somebody else');
   const task = await use(me, 'wait_for_lesson', {});
@@ -222,22 +226,68 @@ test('what somebody opens on the website is written by their app', async () => {
   assert.match((await use(me, 'wait_for_lesson', {})).text, /Nothing new yet/);
   assert.equal(await wishes.get(me, { id: two, ...how }), undefined);
 });
+test('whoever goes through all docs has the next lessons written in their order', async () => {
+  const me = (await person('nils')).id;
+  const doc = 'aaaa0000000000e1';
+  const { wishes } = people;
+  const wish = (id: string) => ({ id, style: 'story' as const, lang: 'en' as const, lesson: id, doc });
+  const T = Date.now();
+  await wishes.ask(me, wish('third'), 2, T + 1);
+  await wishes.ask(me, wish('second'), 1, T);
+  assert.equal((await wishes.next(me, T + 2))!.id, 'second');
+  // Now it is the next one, and somebody opens another lesson.
+  await wishes.ask(me, wish('fourth'), 2, T + 3);
+  await wishes.ask(me, wish('third'), 1, T + 3);
+  await wishes.ask(me, wish('other'), 0, T + 3);
+  assert.deepEqual([(await wishes.next(me, T + 4))!.id, (await wishes.next(me, T + 4))!.id, (await wishes.next(me, T + 4))!.id], ['other', 'third', 'fourth']);
+});
+test('in the other language the board stays, and the app only finds the words', async () => {
+  const me = (await person('rosa')).id;
+  const doc = 'aaaa00000000000d0';
+  const [one] = await docs(doc, 'https://teapot.example/docs');
+  const { wishes } = people;
+  const en = { style: 'story' as const, lang: 'en' as const };
+  const hi = { ...en, lang: 'hi' as const };
+  assert.ok(!(await use(me, 'save_lesson', { lesson: one, title: 'Heating', steps: STEPS })).wrong);
+  const talk = async (lang: 'en' | 'hi') => (await store.talk(ownName(one, me), lang, 'story'))!.talk as Written;
+  const board = (w: Written) => w.lesson.steps.map((x) => [x.name, x.view, x.draw.map(({ on: _, ...d }) => d)]);
+
+  await wishes.ask(me, { id: one, ...hi, lesson: one, doc });
+  const task = await use(me, 'wait_for_lesson', {});
+  assert.ok(task.text.includes('save_words') && task.text.includes('{1}'), task.text);
+  assert.ok(task.text.length < 9000, `${task.text.length} letters to read`);
+  const steps = [
+    "Accha, let's say aag par {1}water rakha hai, aur {2}koi dekh hi nahi raha. Kya hoga? Wo boil hota rahega, hota rahega, jab tak {3}kuch bhi na bache.",
+    'Toh {1}Kettle ye kaam ek loop mein karta hai. Thoda {2}heat karta hai, phir ek {3}sensor {4}temperature padhta hai, aur poochta hai, {5}ho gaya kya? {6}Ninety six degrees par kaam khatam, aur loop ruk jaata hai.',
+    'Ab {1}code dekho. Pehle kettle ko {2}bring in kiya, phir usko {3}ek target diya. Aur {4}pot dot on bolta hai, jab ready ho jao, toh ek cup daal do.',
+    'Aur agar {1}lid khula hai? Toh heat {2}throw karta hai {3}ek LidError, aur kuch garam nahi hota. Aap usko {4}band karo, ek baar aur call karo, bas.',
+  ];
+  const saved = await use(me, 'save_words', { lesson: one, ...hi, steps });
+  assert.ok(!saved.wrong, saved.text);
+  assert.deepEqual(board(await talk('hi')), board(await talk('en')), 'the same picture');
+  await wishes.done(me, { id: one, ...hi });
+
+  // The voice reads Hindi only in its own letters. We spell it ourselves, so neither the app nor a key is needed.
+  await speak(store, await scriptOf(store, (await store.talk(ownName(one, me), 'hi', 'story'))!), true);
+  assert.deepEqual([lab.asked[0]!.voice, lab.asked[0]!.steps[3]!.slice(0, 5)], ['hitesh-hi', ['और', 'अगर', 'lid', 'खुला', 'है?']]);
+  assert.match((await talk('hi')).talk.steps[3]!.say, /^Aur agar lid khula hai/, 'the page still shows Latin letters');
+});
 test('a wish is not lost, not given twice, and not kept for ever', async () => {
   const me = (await person('nora')).id;
   const { wishes } = people;
   const wish = (id: string, style: 'story' | 'problem' = 'story') => ({ id, style, lang: 'en' as const, lesson: id, doc: 'd' });
   const T = Date.now();
   const M = 60_000;
-  await wishes.ask(me, wish('a'), false, T);
-  await wishes.ask(me, wish('a', 'problem'), false, T + 1);
-  await wishes.ask(me, wish('b'), false, T + 2);
+  await wishes.ask(me, wish('a'), 0, T);
+  await wishes.ask(me, wish('a', 'problem'), 0, T + 1);
+  await wishes.ask(me, wish('b'), 0, T + 2);
   const both = await Promise.all([wishes.next(me, T + 3), wishes.next(me, T + 3), wishes.next(me, T + 3)]);
   assert.deepEqual(both.map((w) => w && `${w.id} ${w.style}`).sort(), ['a problem', 'b story', undefined], 'another style takes the place of the one before');
   assert.equal(await wishes.next(me, T + 5 * M), undefined);
   assert.ok(await wishes.next(me, T + 9 * M), 'the app was closed in the middle, so it is free again');
-  await wishes.ask(me, wish('c'), false, T);
+  await wishes.ask(me, wish('c'), 0, T);
   assert.equal(await wishes.next(me, T + 25 * 60 * M), undefined, 'a day later nobody waits');
-  for (let i = 0; i < 40; i++) await wishes.ask(me, wish(`many ${i}`), false, T + 1000 + i);
+  for (let i = 0; i < 40; i++) await wishes.ask(me, wish(`many ${i}`), 0, T + 1000 + i);
   let n = 0;
   while (await wishes.next(me, T + 2000)) n++;
   assert.ok(n <= 31 && n >= 28, String(n));
