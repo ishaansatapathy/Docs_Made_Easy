@@ -27,8 +27,13 @@ const SETTINGS = { en: { stability: 1, similarity_boost: 0.8 }, hi: { stability:
 /** Said to the voice in front of every lesson, and again before every new thought: over a whole lesson it forgets. */
 const MANNER = { en: '[low-key, matter-of-fact, quiet voice, natural Indian English accent]', hi: '' };
 const AGAIN = { en: '[inhales] [low-key]', hi: '' };
-/** Teachers talk faster and in longer runs than a voice that reads, and they breathe. The numbers come from teaching/delivery.json. */
-const TEMPO = { en: 1.05, hi: 1 };
+/**
+ * In a lecture both teachers say 200 words a minute, but there every thought comes two or three times. In a lesson it comes once, so the same pace feels rushed.
+ * A lesson has about 150: the words a little slower, and most of the time goes into the rests after a thought. Whoever wants it faster has a button for that.
+ */
+const TEMPO = { en: 0.97, hi: 0.94 };
+/** So much longer is every real pause of the ElevenLabs voices than in a lecture. */
+const LONGER = 1.35;
 /** Seconds between two words where the teacher would not stop: without a mark, and with one. And before a new thought, where he always does. */
 const PAUSE = { none: 0.09, mark: 0.15, step: 0.6 };
 /** Whose pauses a lesson takes: the language and the teacher, as in teaching/rhythm.json. */
@@ -37,6 +42,8 @@ const WHO = { story: { en: 'enh', hi: 'hih' }, problem: { en: 'enp', hi: 'hip' }
 const TAKE = { story: { speed: 0.92, seed: 3 }, problem: { speed: 0.94, seed: 2 }, soft: { speed: 0.88, seed: 3 } };
 /** Seconds of pause after a sentence, a question and a comma, in turn: no two are the same. Hitesh lets a thought stand, Piyush only takes a short breath. */
 const REST = { story: { s: [0.58, 0.44, 0.7, 0.5, 0.62], q: [0.6, 0.48], c: [0.28, 0.2, 0.34], step: 0.75 }, problem: { s: [0.28, 0.21, 0.34, 0.24], q: [0.32, 0.25], c: [0.14, 0.11, 0.17], step: 0.44 }, soft: { s: [0.66, 0.52, 0.8, 0.6], q: [0.85, 0.7], c: [0.3, 0.24, 0.36], step: 0.9 } };
+/** The same for our own voices, after a sentence, a question and a step. Inside of a sentence they stop where they want: they have learnt that from the teachers. */
+const OWN_REST = { story: { s: [0.82, 0.7, 0.92, 0.76, 0.86], q: [1, 0.88], step: 1.3 }, problem: { s: [0.68, 0.58, 0.76, 0.64], q: [0.86, 0.74], step: 1.1 }, soft: { s: [0.9, 0.78, 1, 0.84], q: [1.08, 0.96], step: 1.4 } };
 /** Credits for one character of text, for both models. Measured with what ElevenLabs charged. */
 const PRICE = 0.4;
 /** The subscription lets no more than three recordings run at once. */
@@ -44,7 +51,8 @@ const MANY = 3;
 const RATE = 44100;
 
 const inside = (...name) => join(/* turbopackIgnore: true */ process.cwd(), ...name);
-const RAW = inside('art', 'raw', 'voice');
+/** Every sound as it came. VOICE_KEPT names another folder, for tests. */
+const RAW = process.env.VOICE_KEPT || inside('art', 'raw', 'voice');
 const ff = (args, input) => new Promise((ok, no) => {
   const run = spawn('ffmpeg', ['-v', 'error', ...args], { timeout: 180_000 });
   const out = [];
@@ -142,7 +150,7 @@ function wordTimes({ characters, character_start_times_seconds: at }) {
 }
 
 const STEP = Math.round(RATE * 0.01);
-/** The pauses of a recording in steps of 10 ms, and the breath in each of them: a soft hiss, well over the silence and well under the voice. */
+/** The quiet places of a recording in steps of 10 ms, and the breath in each of them: a soft hiss, well over the silence and well under the voice. */
 function pauses(all) {
   const n = Math.floor(all.length / STEP);
   const level = new Float64Array(n);
@@ -160,9 +168,9 @@ function pauses(all) {
   const out = [];
   let from = -1;
   for (let i = 0; i <= n; i++) {
-    const quiet = i < n && level[i] < loud * 0.07;
-    if (quiet && from < 0) from = i;
-    if (quiet || from < 0) continue;
+    const low = i < n && level[i] < loud * 0.07;
+    if (low && from < 0) from = i;
+    if (low || from < 0) continue;
     let breath;
     for (let k = from + 3, start = -1; k <= i; k++) {
       const on = k < i && level[k] > floor * 1.8 && hiss[k] > 9;
@@ -208,6 +216,56 @@ function phrase(all, starts, want, own) {
     const fade = STEP * 3;
     air.forEach((v, k) => (all[to + k] = Math.max(-32768, Math.min(32767, all[to + k] + v * soft * Math.min(1, k / fade, (air.length - k) / fade)))));
   }
+  return edited(all, edits);
+}
+/** How loud every step of 10 ms is. 1 is as loud as the voice when it is loud. */
+function levels(all) {
+  const out = Array.from({ length: Math.floor(all.length / STEP) }, (_, i) => {
+    let sum = 0;
+    for (let k = i * STEP; k < (i + 1) * STEP; k++) sum += all[k] * all[k];
+    return Math.sqrt(sum / STEP);
+  });
+  const loud = out.toSorted((a, b) => a - b)[Math.floor(out.length * 0.9)] || 1;
+  return out.map((v) => v / loud);
+}
+/**
+ * Gives every thought its rest. A person stops, breathes in and speaks on at once. So the silence comes in front of the breath, and between the breath and the next word only a moment stays.
+ * rests: last and to are when the word before and the word after begin, long is the time from the end of the one to the other, all in seconds.
+ */
+export function rested(all, rests) {
+  const level = levels(all);
+  return edited(all, rests.flatMap(({ last, to, long }) => {
+    const holes = [];
+    for (let i = Math.round(last * 100) + 15, from = -1; i <= Math.round(to * 100) + 3; i++) {
+      const quiet = level[i] < 0.05;
+      if (quiet && from < 0) from = i;
+      if (quiet || from < 0) continue;
+      if (i - from >= 5) holes.push([from, i]);
+      from = -1;
+    }
+    // Whatever is soft or short and does not follow a word closely is a breath. The end of a word, like the "t" of "right", comes sooner or is louder.
+    let k = holes.length - 1;
+    for (let j = k - 1, least = 15; j >= 0; j--) {
+      const [[a, from], [till]] = [holes[j], holes[j + 1]];
+      const loud = Math.max(...level.slice(from, till));
+      if (loud >= 0.85 || till - from > (loud < 0.65 ? 120 : 50)) break;
+      if (loud >= 0.65) least = 25;
+      if (from - a >= least) k = j;
+    }
+    if (k < 0) return [];
+    const near = 8;
+    const later = holes.slice(k + 1);
+    const heard = holes.at(-1)[1] - holes[k][1] - later.reduce((sum, [a, b]) => sum + Math.max(0, b - a - near), 0);
+    const fit = ([a, b], want) => {
+      const more = Math.round(want) - (b - a);
+      const middle = (a + b) / 2;
+      return more > 0 ? [[Math.round(middle * STEP), 0, more * STEP]] : more < 0 ? [[Math.round((middle + more / 2) * STEP), -more * STEP, 0]] : [];
+    };
+    return [...fit(holes[k], Math.max(25, long * 100 - heard)), ...later.flatMap(([a, b]) => fit([a, b], Math.min(near, b - a)))];
+  }));
+}
+/** Takes something out of a sound at some places and puts silence in at others. less: how much earlier a moment comes after that. */
+function edited(all, edits) {
   const parts = [];
   let at = 0;
   for (const [a, out, more] of edits) {
@@ -289,10 +347,24 @@ function orders({ style, lang, steps, takes = lang === 'hi' ? steps.map(() => TA
 export async function take(input) {
   const { style, lang } = input;
   const plan = script(input);
-  const ours = own(style, lang);
+  const ours = own(style, lang, input.who);
   if (ours) {
-    const { steps } = await askOwn({ take: TRAINED, voice: ours, steps: input.steps.map((s) => wordsOf(s.read)) });
-    return { ...joined(await Promise.all(steps.map(async (s) => ({ all: await sound({ audio_base64: s.audio }), starts: s.starts }))), PAUSE.step), style, lang, voice: ours, shown: plan.shown, paid: 0, ours: true };
+    const words = input.steps.map((s) => wordsOf(s.read));
+    const { steps } = await askOwn({ take: TRAINED, voice: ours, steps: words, ...(input.slow ? { slow: true } : {}) });
+    const turn = { s: 0, q: 0 };
+    const rest = OWN_REST[style];
+    const more = input.slow ? 1.25 : 1;
+    const parts = await Promise.all(steps.map(async (s) => ({ all: await sound({ audio_base64: s.audio }), starts: s.starts })));
+    let at = 0;
+    const rests = steps.flatMap((s, i) => {
+      const from = at;
+      at = from + parts[i].all.length / RATE + PAUSE.step;
+      return [...s.rests.map(([word]) => {
+        const kind = markOf(words[i][word]) === 'q' ? 'q' : 's';
+        return { last: from + s.starts[word], to: from + s.starts[word + 1], long: more * rest[kind][turn[kind]++ % rest[kind].length] };
+      }), ...(i < steps.length - 1 ? [{ last: from + s.starts.at(-1), to: at + steps[i + 1].starts[0], long: more * rest.step }] : [])];
+    });
+    return { ...joined(parts, PAUSE.step), style, lang, voice: ours, shown: plan.shown, rests, paid: 0 };
   }
   const voice = VOICES[style][lang];
   const bill = { paid: 0 };
@@ -336,24 +408,24 @@ function joined(parts, between) {
   return { all: out.slice(0, at - gap), starts };
 }
 /** Makes the lesson out of a take: the pauses and breaths of the teacher, the tempo, the loudness. air: breaths of the same voice, for the pauses it forgot. */
-export async function mix({ style, lang, shown, all, starts, want, ours }, air = ours ? [] : breathsOf(all)) {
+export async function mix({ style, lang, shown, all, starts, want, rests }, air = rests ? [] : breathsOf(all)) {
   const total = shown.reduce((a, b) => a + b, 0);
   if (starts.length !== total) throw new Error(`${total} words in the text, ${starts.length} in the recording`);
-  // Our own voices have learnt the pauses, the breaths and the pace from the teachers themselves.
-  const tempo = ours ? 1 : TEMPO[lang];
-  const { pcm, less } = ours ? { pcm: Buffer.from(all.buffer, all.byteOffset, all.byteLength), less: () => 0 } : phrase(all, starts, want, lang === 'hi' ? breathsFor(style, all) : air);
+  // Our own voices speak slowly by themselves, so nothing is stretched. They only get more time after a sentence.
+  const tempo = rests ? 1 : TEMPO[lang];
+  const { pcm, less } = rests ? rested(all, rests) : phrase(all, starts, want.map((w) => (w >= 0.2 ? w * LONGER : w)), lang === 'hi' ? breathsFor(style, all) : air);
   const at = starts.map((t) => (t - less(t)) / tempo);
   const end = pcm.length / 2 / RATE / tempo;
   let k = 0;
   const steps = shown.map((n) => at.slice(k, (k += n)));
-  const time = steps.map((w, i) => ({ start: +(w[0] - 0.05).toFixed(2), end: +(steps[i + 1] ? steps[i + 1][0] - 0.05 : end).toFixed(2), words: w.map((t) => +t.toFixed(2)) }));
+  const time = steps.map((w, i) => ({ start: +Math.max(0, w[0] - 0.05).toFixed(2), end: +(steps[i + 1] ? steps[i + 1][0] - 0.05 : end).toFixed(2), words: w.map((t) => +t.toFixed(2)) }));
   // Into a file and not through a pipe: only then the mp3 says how long it is, and the words stay in time.
   const folder = mkdtempSync(join(tmpdir(), 'lesson-'));
   try {
     const file = join(folder, 'lesson.mp3');
     // The hum of a room under it: a voice between holes of perfect silence sounds pasted in.
     await ff(['-y', '-f', 's16le', '-ar', String(RATE), '-ac', '1', '-i', '-', '-f', 'lavfi', '-i', `anoisesrc=color=brown:amplitude=0.0022:sample_rate=${RATE}`,
-      '-filter_complex', `[0:a]atempo=${tempo},highpass=f=70,loudnorm=I=-17:TP=-1.5:LRA=11,aresample=${RATE}[v];[v][1:a]amix=inputs=2:duration=first:normalize=0`, '-b:a', '96k', '-ac', '1', file], pcm);
+      '-filter_complex', `[0:a]${tempo === 1 ? '' : `atempo=${tempo},`}highpass=f=70,loudnorm=I=-17:TP=-1.5:LRA=11,aresample=${RATE}[v];[v][1:a]amix=inputs=2:duration=first:normalize=0`, '-b:a', '96k', '-ac', '1', file], pcm);
     return { mp3: readFileSync(file), time };
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -367,7 +439,7 @@ export async function record(input) {
 }
 /** The credits that record() would take for the same lesson now. Asks nobody. */
 export function cost(input) {
-  if (own(input.style, input.lang)) return 0;
+  if (own(input.style, input.lang, input.who)) return 0;
   const list = orders(input, script(input));
   const voice = VOICES[input.style][input.lang];
   return Math.ceil([list.whole, ...(list.steps ?? [])].reduce((sum, body) => sum + (body && !existsSync(fileOf(body, voice)) ? body.text.length * PRICE : 0), 0));
