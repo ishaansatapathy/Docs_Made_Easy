@@ -1,10 +1,11 @@
 // Writes one lesson: gives the AI the piece of the docs, checks the answer, lets it correct what is wrong, and hands the rest to the board.
 import type { Lang, Lesson, Style, Timing } from '../lib/class/types';
-import { AiError, type Ai, type Turn } from './ai';
-import { badness, check, terms, unseen, type Problem, type Proof } from './check';
+import { AiError, type Ai, type Ask, type Turn } from './ai';
+import { badness, check, englishBoard, terms, unseen, type Problem, type Proof } from './check';
 import { compose, LOOK, type Drawn } from './layout';
 import { Refused } from './net';
-import { length, lexicon, linesOf, rules, task, type Piece, type Place } from './prompt';
+import { length, lexicon, linesOf, retelling, rules, task, toRetell, type Piece, type Place } from './prompt';
+import { ASKED, marked, retold, SAID, TOLD, written as onBoard } from './retell';
 import { ownName, type LessonRow, type Store, type TalkRow } from './store';
 import { symbols } from './symbols';
 import { bare, FIX, Fix, mend, resay, SHAPE, Talk, type Op, type TalkStep, wordsOf } from './talk';
@@ -26,7 +27,7 @@ export interface Written {
   /** With which way to draw the board was made. */
   look?: number;
 }
-export interface Progress { /** The names of the steps that are written so far. */ steps: string[]; doing: 'waiting' | 'writing' | 'correcting' }
+export interface Progress { /** The names of the steps that are written so far. */ steps: string[]; doing: 'waiting' | 'writing' | 'correcting' | /** The board is there already, only its words change to the other language. */ 'retelling' }
 /** How often a lesson may be corrected. After that the best try counts. On the own computer every round takes minutes. */
 const rounds = (ai: Ai): number => (ai.company === 'ollama' ? 1 : 2);
 
@@ -170,6 +171,106 @@ export async function writeLesson(o: { ai: Ai; pieces: Piece[]; place: Place; st
   return finish(best, tries, tokens);
 }
 
+/** Reads a lesson that was said in the other language: what is wrong with its words, and the lesson with its old board. */
+async function reteller({ twin, pieces, place, style, lang }: { twin: Written; pieces: Piece[]; place: Place; style: Style; lang: Lang }) {
+  const words = await lexicon();
+  const { talk: was } = twin;
+  const same = (p: Problem): string => `${p.step ?? ''} ${p.what}`;
+  // What the editor did not like before is no fault of the new words.
+  const old = new Set(check(was, pieces, place, style, lang === 'en' ? 'hi' : 'en', words).problems.map(same));
+  return {
+    work: toRetell(place, lang, was.steps.map(marked), was.steps.map(onBoard), was.question),
+    /** wrong: what has to be put right. Without a talk nobody could understand the answer. */
+    judge(given: unknown): (Judged & { wrong: Problem[] }) | undefined {
+      const got = retold(was, given);
+      if (!got) return undefined;
+      const proof = check(got.talk, pieces, place, style, lang, words);
+      const fresh = proof.problems.filter((p) => !old.has(same(p)));
+      return { talk: got.talk, proof, bad: badness({ ...proof, problems: fresh }) + 2 * got.lost.length, wrong: [...fresh.filter((p) => p.hard), ...got.lost] };
+    },
+    finish({ talk, proof }: Judged, tries: number, tokens: Written['tokens']): Written {
+      const drawn = draw(talk, pieces, place.docs, style);
+      return { title: talk.title, ...laid(drawn, lang), talk, pieces: twin.pieces, left: [...proof.problems, ...troublesOf(drawn)], tries, tokens };
+    },
+  };
+}
+const again = (wrong: Problem[]): string => `An editor has read it. Correct only these points, and give back all steps once more, with their marks:\n${list(wrong)}`;
+/** Says a lesson in the other language. twin: the lesson as it is there. Its board is not drawn again, so both languages show the same. */
+export async function retellLesson(o: { ai: Ai; twin: Written; pieces: Piece[]; place: Place; style: Style; lang: Lang; onProgress?: (p: Progress) => void; signal?: AbortSignal }): Promise<Written> {
+  const { ai, twin } = o;
+  const [{ work, judge, finish }, system] = await Promise.all([reteller(o), retelling(o.style, o.lang)]);
+  const { steps, question } = twin.talk;
+  const tell = (n: number): void => o.onProgress?.({ steps: steps.slice(0, n).map((s) => s.name), doing: 'retelling' });
+  const tokens = { read: 0, wrote: 0 };
+  const ask = async (q: Omit<Ask, 'system' | 'signal'>, answer: string): Promise<{ text: string; got: unknown }> => {
+    const { text, read, wrote } = await ai.ask({ ...q, system: `${system}\n\n# The answer\nJSON only, on one line: ${answer}`, ...(o.signal ? { signal: o.signal } : {}) });
+    tokens.read += read;
+    tokens.wrote += wrote;
+    return { text, got: json(text) };
+  };
+  const turns: Turn[] = [{ who: 'person', text: work }];
+  /** A small model loses its way in a whole lesson. It gets one step after the other. */
+  let small = ai.company === 'ollama';
+  let parts: unknown[] = [];
+  let best: (Judged & { wrong: Problem[] }) | undefined;
+  let tries = 0;
+  while (tries <= rounds(ai)) {
+    tries++;
+    let given: unknown;
+    if (small) {
+      const last = best;
+      for (const [i] of steps.entries()) {
+        const wrong = last?.wrong.filter((p) => p.step === i + 1) ?? [];
+        if (parts[i] !== undefined && !wrong.length) continue;
+        tell(i);
+        const { got } = await ask({ turns: [{ who: 'person', text: `${work}\n\nNow only step ${i + 1}, all of it:\n${marked(steps[i]!)}${wrong.length ? `\n\nYour last try: ${last!.talk.steps[i]!.say}\nWhat was wrong with it: ${wrong.map((p) => p.what).join(' ')}` : ''}` }], shape: SAID, most: 700 }, '{"say": "..."}');
+        parts[i] = got ?? parts[i];
+      }
+      parts[steps.length] ??= question && (await ask({ turns: [{ who: 'person', text: `${work}\n\nNow only the question at the end and its answer.` }], shape: ASKED, most: 400 }, '{"ask": "...", "answer": "..."}')).got;
+      given = { steps: parts.slice(0, steps.length), question: parts[steps.length] };
+    } else {
+      const { text, got } = await ask({ turns, shape: TOLD, onText: (all) => tell(all.split(/"say"\s*:/).length - 1) }, '{"steps": [{"nr": 1, "say": "..."}], "question": {"ask": "...", "answer": "..."}}');
+      given = got;
+      turns.splice(1, turns.length, { who: 'ai', text });
+    }
+    const now = judge(given);
+    if (!now) {
+      [small, parts] = [true, []];
+      continue;
+    }
+    if (!best || now.bad <= best.bad) best = now;
+    if (!now.wrong.length) break;
+    turns.push({ who: 'person', text: again(now.wrong) });
+  }
+  if (!best) throw new AiError('The AI could not say this lesson in the other language. Try again, or choose a bigger model.', 'broken');
+  return finish(best, tries, tokens);
+}
+/** The same lesson in the other language, if it is there. Older boards in Hinglish have Hindi words on them, those are no use for English. */
+export async function twinOf(store: Store, lesson: LessonRow, style: Style, lang: Lang, reader?: string): Promise<(TalkRow & { talk: Written }) | undefined> {
+  const row = await written(store, lesson, style, lang === 'en' ? 'hi' : 'en', reader);
+  return row?.state === 'ready' && row.hash === lesson.hash && row.talk && (lang === 'hi' || englishBoard((row.talk as Written).talk)) ? { ...row, talk: row.talk as Written } : undefined;
+}
+/** What an app has to do for a lesson that is there in the other language. */
+export async function toRetellIn(store: Store, lesson: LessonRow, style: Style, lang: Lang, twin: Written): Promise<string> {
+  const [pieces, place, how] = await Promise.all([piecesOf(store, lesson), placeOf(store, lesson), retelling(style, lang)]);
+  return `${how}\n\n${(await reteller({ twin, pieces, place, style, lang })).work}`;
+}
+/** Takes the words that an app has found for a lesson in the other language. Gives back what should still be corrected, if anything. Without a talk everybody has this lesson already. */
+export async function retellIn(store: Store, lesson: LessonRow, style: Style, lang: Lang, reader: string, given: unknown): Promise<{ talk?: Written; letter?: string }> {
+  const [all, old, twin] = await Promise.all([store.talk(lesson.id, lang, style), store.talk(ownName(lesson.id, reader), lang, style), twinOf(store, lesson, style, lang, reader)]);
+  if (all?.state === 'ready' && all.hash === lesson.hash) return {};
+  if (!twin) throw new Refused('This lesson is not there in the other language any more. Call get_lesson again.');
+  const [pieces, place] = await Promise.all([piecesOf(store, lesson), placeOf(store, lesson)]);
+  const { judge, finish } = await reteller({ twin: twin.talk, pieces, place, style, lang });
+  const got = judge(given);
+  if (!got) throw new Refused(`This lesson has ${twin.talk.talk.steps.length} steps. Hand in the words of all of them, in the same order.`);
+  const tries = (old?.state === 'ready' && old.hash === lesson.hash ? (old.talk as Written).tries : 0) + 1;
+  const talk = finish(got, tries, { read: 0, wrote: 0 });
+  await store.saveTalk({ lesson: ownName(lesson.id, reader), lang, style, hash: lesson.hash, state: 'ready', model: 'connector', made: Date.now(), talk });
+  await store.count('lesson retold by a connected app');
+  return got.wrong.length && tries < HEARD ? { talk, letter: again(got.wrong) } : { talk };
+}
+
 /** So often somebody's own AI hears what is still wrong. */
 const HEARD = 3;
 /** As the writer wrote it, without what was put right or added here. */
@@ -289,8 +390,9 @@ export async function written(store: Store, lesson: LessonRow, style: Style, lan
   return now;
 }
 
-/** Writes a lesson and saves it: for everybody if it is good, else only for this reader. Without a reader it is ours. A lesson that is there already is not written twice. */
-export async function teach(store: Store, id: string, style: Style, lang: Lang, ai: Ai, onProgress?: (p: Progress) => void, reader?: string): Promise<TalkRow | undefined> {
+/** Writes a lesson and saves it: for everybody if it is good, else only for this reader. If it is there in the other language, only its words are written, the board stays. Without a reader it is ours. A lesson that is there already is not written twice. */
+export async function teach(store: Store, id: string, style: Style, lang: Lang, ai: Ai, onProgress?: (p: Progress) => void, reader?: string, /** The same lesson in the other language, if somebody is writing it right now. */ first?: Promise<unknown>): Promise<TalkRow | undefined> {
+  await first?.catch(() => undefined);
   const lesson = await store.lesson(id);
   if (!lesson) return undefined;
   const old = await saved(store, lesson, style, lang, reader);
@@ -298,9 +400,11 @@ export async function teach(store: Store, id: string, style: Style, lang: Lang, 
   const mine = reader ? ownName(id, reader) : id;
   const row = { lesson: id, lang, style, hash: lesson.hash, model: ai.model, made: Date.now() };
   try {
-    const [pieces, place] = await Promise.all([piecesOf(store, lesson), placeOf(store, lesson)]);
-    const talk = await writeLesson({ ai, pieces, place, style, lang, ...(onProgress ? { onProgress } : {}) });
-    const done: TalkRow = { ...row, lesson: trusted(ai) && good(talk) ? id : mine, state: 'ready', made: Date.now(), talk };
+    const [pieces, place, twin] = await Promise.all([piecesOf(store, lesson), placeOf(store, lesson), twinOf(store, lesson, style, lang, reader)]);
+    const how = { ai, pieces, place, style, lang, ...(onProgress ? { onProgress } : {}) };
+    const talk = twin ? await retellLesson({ ...how, twin: twin.talk }) : await writeLesson(how);
+    // A board that only one reader may see does not reach the others in another language either.
+    const done: TalkRow = { ...row, lesson: trusted(ai) && good(talk) && (!twin || twin.lesson === id) ? id : mine, state: 'ready', made: Date.now(), talk };
     await store.saveTalk(done);
     await spent(store, 'lesson', talk);
     return done;

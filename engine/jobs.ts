@@ -15,6 +15,8 @@ const jobs = (place.docsJobs ??= new Map<string, Job>());
 const lanes = (place.docsLanes ??= Object.fromEntries(Object.keys(LANES).map((n) => [n, { running: 0, waiting: [] }])) as unknown as Record<Name, Lane>);
 const laneOf = (key: string): Name => (/^(docs|voice) /.exec(key)?.[1] as Name | undefined) ?? 'write';
 
+/** The work with this name, while it runs or waits. */
+export const workOn = (key: string): Promise<unknown> | undefined => jobs.get(key)?.done;
 export const running = (key: string): Progress | undefined => jobs.get(key)?.progress;
 /** How much is running and waiting, for whoever watches this server. */
 export const load = (): Record<Name, { running: number; waiting: number }> => Object.fromEntries(Object.entries(lanes).map(([n, l]) => [n, { running: l.running, waiting: l.waiting.length }])) as Record<Name, { running: number; waiting: number }>;

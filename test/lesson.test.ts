@@ -6,12 +6,15 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Ai } from '../engine/ai';
 import { badness, check, numbers } from '../engine/check';
-import { answer } from '../engine/doubt';
-import { lexicon, rules, type Piece, type Place } from '../engine/prompt';
+import { answer, answerId, material, type Answered } from '../engine/doubt';
+import { lexicon, rules, task, type Piece, type Place } from '../engine/prompt';
 import { hash, Store } from '../engine/store';
-import { mend, Talk } from '../engine/talk';
-import { teach, writeLesson, type Written } from '../engine/write';
-import { read, STYLE_IDS, styleOf } from '../lib/class/types';
+import { mend, Talk, wordsOf } from '../engine/talk';
+import { retold } from '../engine/retell';
+import { retellLesson, teach, writeLesson, type Written } from '../engine/write';
+import { draft } from '../engine/timing';
+import { WAYS } from '../lib/ways';
+import { read, STYLE_IDS, styleOf, type Lesson } from '../lib/class/types';
 import { open } from './open';
 
 const CODE = "const kettle = require('kettle');\nconst pot = kettle({ target: 96 });\npot.on('ready', () => {\n  pot.pour('cup');\n});";
@@ -56,6 +59,7 @@ test('every planted mistake is found', async () => {
     ['code that is never shown', (t) => { t.steps[2]!.draw = ['box:c kettle @ kettle', 'note:c a target @ a target']; }, /code of b2 is never shown/],
     ['a sentence from the docs', (t) => { t.steps[1]!.say = 'A sensor reads the temperature, and the loop stops when the water reaches the target of ninety six degrees.'; }, /copied from the docs/],
     ['symbols that nobody can say', (t) => { t.steps[2]!.say = t.steps[2]!.say.replace('pot dot on', 'pot.on('); }, /cannot be spoken/],
+    ['a short form that is said as it is', (t) => { t.steps[2]!.say = t.steps[2]!.say.replace('We bring in kettle', 'We bring in kettle and req'); }, /"request" and not "req"/],
     ['words of a machine', (t) => { t.steps[1]!.say = t.steps[1]!.say.replace('a sensor', 'a powerful sensor'); }, /sounds like a machine/],
     ['too much talk', (t) => { t.steps[0]!.say += ` ${'And it goes on and on, for hours. '.repeat(30)}`; }, /At most \d+: say the same shorter/],
     ['an empty board', (t) => { t.steps[0]!.draw = []; }, /Nothing appears/],
@@ -160,6 +164,71 @@ test('every way of teaching has its own rules and its own pace', async () => {
   assert.ok(long[1]! > long[0]! * 1.08, 'the soft voice takes its time');
   assert.deepEqual([styleOf('soft'), styleOf('problem'), styleOf('nonsense'), styleOf(null)], ['soft', 'problem', 'story', 'story']);
 });
+/** The same lesson in Hinglish, with the marks of its board. */
+const HINGLISH = {
+  steps: [
+    { nr: 1, say: "Accha, let's say aag par {1}water rakha hai, aur {2}koi dekh hi nahi raha. Kya hoga? Wo boil hota rahega, hota rahega, jab tak {3}kuch bhi na bache." },
+    { nr: 2, say: 'Toh {1}Kettle ye kaam ek loop mein karta hai. Thoda heat karta hai, phir ek {2}sensor {3}temperature padhta hai, aur poochta hai, {4}ho gaya kya? {5}Ninety six degrees par kaam khatam, aur loop ruk jaata hai.' },
+    { nr: 3, say: 'Ab {1}code dekho. Pehle kettle ko {2}bring in kiya, phir usko {3}ek target diya. Aur {4}pot dot on bolta hai, jab ready ho jao, toh ek cup daal do.' },
+    { nr: 4, say: 'Aur agar {1}lid khula hai? Toh heat {2}ek LidError throw karta hai, aur kuch garam nahi hota. Aap usko {3}band karo, ek baar aur call karo, bas.' },
+  ],
+  question: { ask: 'Isko sensor kyun chahiye?', answer: 'Sirf sensor ko pata hai ki kab rukna hai.' },
+};
+/** What is drawn and where, without the words that start it. */
+const board = (w: Written) => w.lesson.steps.map((s) => ({ view: s.view, draw: s.draw.map(({ on: _, ...d }) => d) }));
+test('in the other language a lesson keeps its board, and only the words are written', async () => {
+  const twin = await writeLesson({ ai: writer(GOOD), pieces, place, style: 'story', lang: 'en' });
+  const ai = { ...writer(HINGLISH), company: 'google' as const };
+  const got = await retellLesson({ ai, twin, pieces, place, style: 'story', lang: 'hi' });
+  assert.deepEqual([got.tries, said(got.left)], [1, '']);
+  assert.deepEqual(board(got), board(twin), 'every thing stands where it stood');
+  assert.match(ai.asked[0]!, /Step 2, 3 sentences [^\n]*:\nSo \{1\}Kettle does it/);
+  assert.ok(!got.talk.steps.some((s) => /[{}]/.test(s.say)));
+  assert.equal(got.talk.question!.ask, HINGLISH.question.ask);
+  // Everything appears on the word that names it now, also where the words have another order.
+  const on = (i: number, what: string): string => wordsOf(got.talk.steps[i]!.say)[got.talk.steps[i]!.draw.find((d) => d.text === what)!.at!]!;
+  assert.deepEqual([on(0, 'water'), on(0, 'nobody looks'), on(1, 'Kettle'), on(3, 'LidError')], ['water', 'koi', 'Kettle', 'ek']);
+  got.lesson.steps.forEach((s, i) => {
+    const { words, marks } = read(s.say.hi[0]);
+    assert.equal(got.time[i]!.words.length, words.length);
+    for (const d of s.draw) assert.ok(!d.on || marks[d.on] !== undefined, `${s.name}: ${d.on}`);
+  });
+});
+test('a writer that forgets marks or steps hears of it, and no thing comes before what it needs', async () => {
+  const twin = await writeLesson({ ai: writer(GOOD), pieces, place, style: 'story', lang: 'en' });
+  const o = { twin, pieces, place, style: 'story' as const, lang: 'hi' as const };
+  const weak = structuredClone(HINGLISH);
+  for (const i of [1, 3]) weak.steps[i]!.say = weak.steps[i]!.say.replace(/\{\d\}/g, '');
+  const big = (...answers: unknown[]) => ({ ...writer(...answers), company: 'google' as const });
+  // It never finds its marks. Technical words are found without one, all others come about as late as before.
+  const got = await retellLesson({ ...o, ai: big(weak, weak, weak) });
+  assert.deepEqual(board(got), board(twin));
+  const { say, draw: ops } = got.talk.steps[1]!;
+  assert.deepEqual([wordsOf(say)[ops[0]!.at!], wordsOf(say)[ops[1]!.at!]], ['Kettle', 'sensor']);
+  for (const s of got.talk.steps) for (const d of s.draw) if (d.do === 'arrow') for (const id of [d.from, d.to]) assert.ok(d.at! >= (s.draw.find((x) => x.id === id)?.at ?? 0));
+  const told = big(weak, HINGLISH);
+  const good = await retellLesson({ ...o, ai: told });
+  assert.match(told.asked[1]!, /Step 2: \{4\} is missing[^]*Step 4: \{2\}, \{3\} are missing/);
+  assert.deepEqual([good.tries, said(good.left)], [2, '']);
+  // Whoever leaves out half of what was said hears of it too.
+  assert.match(said(retold(twin.talk, { steps: HINGLISH.steps.map((s, i) => (i ? s : { nr: 1, say: 'Aag par {1}water hai, {2}koi {3}nahi.' })) })!.lost), /Only 6 words, before there were 24/);
+  // A step is missing, so it gets one after the other. The one with a mistake comes once more.
+  const one = big({ steps: HINGLISH.steps.slice(1) }, ...weak.steps, HINGLISH.question, HINGLISH.steps[1], HINGLISH.steps[3]);
+  const slow = await retellLesson({ ...o, ai: one });
+  assert.deepEqual([one.asked.length, slow.tries, said(slow.left)], [8, 3, '']);
+  assert.match(one.asked[6]!, /Now only step 2[^]*Your last try: [^]*\{4\} is missing/);
+  assert.deepEqual([board(slow), slow.talk.question], [board(twin), HINGLISH.question]);
+  assert.equal(retold(twin.talk, { steps: ['one'] }), undefined);
+  await assert.rejects(retellLesson({ ...o, ai: big(...Array.from({ length: 20 }, () => 'no')) }), /could not say this lesson/);
+});
+test('without a recording a lesson also takes its time', () => {
+  for (const style of STYLE_IDS) for (const lang of ['en', 'hi'] as const) {
+    const lesson = { style, steps: GOOD.steps.map(({ say }) => ({ say: { en: say, hi: [say] } })) } as unknown as Lesson;
+    const words = GOOD.steps.reduce((n, s) => n + read(s.say).words.length, 0);
+    const pace = (words * 60) / draft(lesson, lang).at(-1)!.end;
+    assert.ok(pace > 115 && pace < 165, `${style} ${lang}: ${pace.toFixed(0)} words a minute`);
+  }
+});
 test('a lesson is written once and kept, a question is answered from the docs', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'lesson-'));
   const store = await open(join(folder, 'docs.db'));
@@ -176,6 +245,12 @@ test('a lesson is written once and kept, a question is answered from the docs', 
     const again = await teach(store, 'l1', 'story', 'en', ai);
     assert.equal(again!.made, first!.made);
     assert.equal(ai.asked.length, 1);
+    // Whoever changes the language gets the same board. In another style the lesson is another one.
+    const hi = await teach(store, 'l1', 'story', 'hi', writer(...HINGLISH.steps, HINGLISH.question));
+    assert.deepEqual(board(hi!.talk as Written), board(first!.talk as Written));
+    const other = writer(GOOD);
+    await teach(store, 'l1', 'problem', 'en', other);
+    assert.match(other.asked[0]!, /The source:/);
 
     const lesson = (await store.lesson('l1'))!;
     const reply = { title: 'Open lid', steps: [{ ...GOOD.steps[3], fresh: false }], skipped: [], question: GOOD.question };
@@ -184,6 +259,24 @@ test('a lesson is written once and kept, a question is answered from the docs', 
     const talk = done.talk as Written & { sources: { url: string }[] };
     assert.deepEqual(talk.sources.map((s) => s.url), [pieces[0]!.page]);
     assert.ok(badness({ problems: talk.left, taught: {}, skipped: [] }) < 10, said(talk.left));
+    assert.equal((done.talk as unknown as Answered).beyond, undefined);
+
+    // The writer knows what was said until the lesson was stopped. The same words at another place are another question.
+    const why = { question: 'Why this and not the other way?', lesson, style: 'story' as const, lang: 'en' as const };
+    assert.deepEqual((await material(store, { ...why, at: 1 })).place.heard!.map((s) => s.name), GOOD.steps.slice(0, 2).map((s) => s.name));
+    assert.notEqual(await answerId(store, { ...why, at: 1 }), await answerId(store, { ...why, at: 2 }));
+    // The four buttons under a lesson: the writer is told how to explain it, and only gets the lesson itself.
+    for (const way of WAYS) {
+      const { place, pieces: given } = await material(store, { ...why, question: way.ask, at: 1 });
+      const told = task(place, given);
+      assert.ok(told.includes(way.how) && !told.includes('Clear up this one doubt'), way.name);
+      assert.equal(given.length, 3);
+    }
+    // The docs do not always say why. Then the writer may, and it is said that it did.
+    const own = { ...GOOD.steps[0]!, name: 'Shorter to write', story: true, uses: [], fresh: true, say: "So why like this? Because you make it once, you keep it under a short name, and then everybody in the kitchen uses the same one." , draw: ['box:o one kettle @ make it', 'note:o same for all #green @ the same'] };
+    const free = await answer(store, { id: 'q2', ...why, at: 1 }, writer({ ...reply, title: 'One for all', steps: [own] }, { steps: [], skipped: [] }, { steps: [], skipped: [] }));
+    assert.equal(free.state, 'ready', free.note);
+    assert.equal((free.talk as unknown as Answered).beyond, true);
   } finally {
     store.close();
     rmSync(folder, { recursive: true, force: true });

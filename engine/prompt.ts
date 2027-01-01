@@ -2,6 +2,8 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Lang, Style } from '../lib/class/types';
+import { spoken } from '../lib/pace';
+import { wayOf } from '../lib/ways';
 import { plain, weight, type Block } from './types';
 
 /** A block of the docs with the number under which the writer knows it. */
@@ -13,16 +15,16 @@ export interface Place {
   /** The first lesson of the docs, or of a chapter, has to say why. */
   first?: 'docs' | 'chapter';
   before: string[]; next?: string;
+  /** Only for a question: what the voice has said in the lesson until then. */
+  heard?: { name: string; say: string }[];
 }
 /** More lines than this are not shown to the writer. Nobody reads them on a board. */
 const LINES = 70;
 
 export const linesOf = (b: Block): string[] => (b.kind === 'code' ? b.text.split('\n').slice(0, LINES) : []);
-/** Spoken words for so many words of the docs: about half of them, never a lecture. */
-export const spoken = (source: number): number => Math.min(230, Math.max(110, source * 0.5));
 /** How many words the voice should say. */
 export function length(pieces: Piece[], kind: Place['kind']): [least: number, most: number] {
-  if (kind === 'doubt') return [35, 95];
+  if (kind === 'doubt') return [40, 130];
   const goal = spoken(pieces.reduce((n, p) => n + weight(p.block), 0));
   return [Math.round(goal * 0.8), Math.round(goal * 1.2)];
 }
@@ -66,10 +68,18 @@ A short lesson does not need every point of that order. The first lesson of the 
 - Talk to one person. Short sentences. ${PACE[style]}
 - Small words this teacher likes: ${words[style][lang].join(', ')}. Use them where they come by themselves, not in every sentence.${words.never[lang] ? ` Never: ${words.never[lang]!.slice(0, 9).join(', ')}.` : ''}
 - Everything in "say" is spoken. No symbols, no brackets, no code, no web address there. Say code as a person would: "let second equals first", "app dot get".
-- No greeting, no "in this lesson", no praise, no big words (crucial, powerful, seamless), no dashes, no list of three adjectives. Do not repeat what you just said.
+- Say every short form in full: "request dot body" for req.body, "response" for res, "error" for err, "function" for fn. The board shows it short, as in the code.
+- No greeting, no "in this lesson", no praise, no big words (crucial, powerful, seamless), no dashes, no list of three adjectives. Do not say the same sentence twice.
+
+# The pace
+The learner hears all of this for the first time, so nothing is rushed.
+- One new idea in a step, about 30 to 45 words. Stay with it: say what it is, show it, then say why it is there or what happens without it. Only then comes the next one.
+- Never two new words in one sentence. A new word gets a plain explanation in the same step.
+- After something hard, say in a short sentence what it means in practice, or ask a small question and answer it.
+- Go on from the step before, so that everything hangs together. Do not jump.
 
 # The board
-It is dark and empty, and draws itself while the voice speaks. "draw" lists what appears, one line for each thing. After @ stand one or two words, copied from "say" of the same step: on them it appears. That is the word that names it, never a word before.
+It is dark and empty, and draws itself while the voice speaks. Everything on it is in English, whatever language is spoken: the same board is used for all languages. "draw" lists what appears, one line for each thing. After @ stand one or two words, copied from "say" of the same step: on them it appears. That is the word that names it, never a word before.
 - box:app Express app @ your app. A thing. "app" is a short id of your own, then come 1 to 3 words.
 - arrow:app>db saves @ saves it. An arrow between two ids, with 1 or 2 words that say what moves, or none.
 - note:app port 3000 @ three thousand. A few words under a thing: a number, a reason, a meaning. At most 6 words.
@@ -83,11 +93,40 @@ The board knows the real logos of thousands of technologies. It adds the right o
 Rules: 3 to 6 things on one board. Two to four lines in "draw" of every step, about one for every 10 words, in the order in which they are spoken. A picture stays and grows. "fresh": true wipes it for a new picture, then nothing from before can be used. A thing must stand on the board before an arrow or a note can use it. Show real things: the real path, the real input, the real output.
 
 # The answer
-JSON only, on one line. 4 to 7 steps. "name" of a step: 1 to 3 words. "title": the topic in 1 to 4 words. "question": one short question that makes the learner think about this lesson, with its answer.
+JSON only, on one line. 4 to 8 steps. "name" of a step: 1 to 3 words. "title": the topic in 1 to 4 words. Both stand on the board, so both are in English. "question": one short question that makes the learner think about this lesson, with its answer.
 
 Example, about another topic and shorter than yours:
 ${JSON.stringify(example(style, lang))}`;
 }
+
+const NAME: Record<Lang, string> = { en: 'English', hi: 'Hinglish' };
+/** The rules for saying a finished lesson in the other language. Its board stays as it is, so there is much less to explain than for a new lesson. */
+export async function retelling(style: Style, lang: Lang): Promise<string> {
+  const words = await lexicon();
+  return `You take a finished lesson and say it in ${NAME[lang]}. A voice speaks the lesson while a board draws itself. The board is finished and stays exactly as it is. Only the spoken words change.
+
+# How it sounds
+- Language: ${LANGUAGE[lang]}
+- Say the same things in the same order, the way this teacher would really say them in ${NAME[lang]}, not word for word. Sentence by sentence: every sentence of a step has its own sentence in the same step again. Leave nothing out and move nothing to another step. No new fact, number or name.
+- Talk to one person. Short sentences. ${PACE[style]}
+- Small words this teacher likes: ${words[style][lang].join(', ')}. Use them where they come by themselves, not in every sentence.${words.never[lang] ? ` Never: ${words.never[lang]!.slice(0, 9).join(', ')}.` : ''}
+- Technical words, names and everything that stands on the board stay in English.
+- Everything is spoken. No symbols, no brackets, no code, no web address. Say code as a person would, and short forms in full: "app dot get", "request dot body" for req.body.
+
+# The marks
+A number in braces, like {2}, stands directly before the word on which something appears on the board. Every step keeps all its marks, each one once, directly before the word that names the same thing now. The order of the marks may change with the order of the words.
+
+Example of one step in both languages:
+English: Now ask him about your company's {1}leave policy. He has never actually read that, right? But he won't tell you that. He'll just go ahead and {2}make something up, with full {3}confidence.
+Hinglish: Ab isse apni company ki {1}leave policy poocho. Ye toh isne actually kabhi padhi hi nahi, theek hai? But ye bolega nahi. Ye apne mann se kuch bhi {2}bana dega, wo bhi poore {3}confidence ke saath.`;
+}
+/** A finished lesson, to be said in lang. steps: what is said in every step, with the marks. boards: the texts on the board in every step. */
+export const toRetell = (place: Place, lang: Lang, steps: string[], boards: string[][], question?: { ask: string; answer: string }): string => `Docs: ${place.docs}
+Lesson: ${place.title}
+
+${steps.map((s, i) => `Step ${i + 1}, ${s.split(/(?<=[.?!])\s+/).length} sentences${boards[i]!.length ? ` (on the board: ${boards[i]!.join(', ')})` : ''}:\n${s}`).join('\n\n')}${question ? `\n\nThe question at the end: ${question.ask}\nIts answer: ${question.answer}` : ''}
+
+Say all ${steps.length} steps${question ? ', the question and its answer' : ''} in ${NAME[lang]}.`;
 
 /** The task for one lesson. */
 export function task(place: Place, pieces: Piece[]): string {
@@ -100,9 +139,12 @@ export function task(place: Place, pieces: Piece[]): string {
     return `${head}[${p.id}] ${show(p.block)}`;
   }).join('\n');
   if (place.kind === 'doubt') {
+    const again = wayOf(place.title);
     return `Docs: ${place.docs}
-The learner has just seen the lesson "${place.before.at(-1) ?? ''}" and asks: "${place.title}"
-Answer only this, in 1 to 3 steps and ${least} to ${most} spoken words in all. The answer comes first, then the reason, with a small picture of it on the board. Not every piece has to be used, and "skipped" stays empty. If the source does not answer it, say honestly that these docs do not say it, and what they say that comes closest. "question" is the next thing worth asking, with its answer.
+The learner is watching the lesson "${place.before.at(-1) ?? ''}", has stopped it, and ${again ? 'wants to have it explained in another way' : 'asks'}: "${place.title}"
+${place.heard?.length ? `\nWhat they have heard in this lesson so far, the last step is where they stopped:\n${place.heard.map((s) => `- ${s.name}: ${s.say}`).join('\n')}\n` : ''}
+${again ? `${again} In 1 to 3 steps and ${least} to ${most} spoken words in all. Only this step, not the whole lesson, and not in the words they have heard already.` : `Clear up this one doubt, in 1 to 3 steps and ${least} to ${most} spoken words in all. Begin with the answer in one plain sentence. Then the reason, slowly, with a small picture or the lines of code it is about. If the question holds a mistake, say kindly what is really true. Do not teach the lesson again.`} Not every piece has to be used, and "skipped" stays empty. "question" is the next thing worth asking, with its answer.
+The source comes first. But docs often do not say why something is made the way it is, or what would happen with another way. Then say in half a sentence that the docs do not explain it, and answer it from what every experienced developer knows for sure about this technology. Such a step has "story": true and nothing in "uses". That is the only exception from "Only the truth": still no guess, no made-up number, version or quote. What nobody can know for sure, say so.
 
 The source:
 ${source}`;
