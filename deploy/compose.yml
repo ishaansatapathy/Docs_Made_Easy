@@ -1,0 +1,33 @@
+# What runs on the server: the site, and in front of it a door that speaks https. Only the door is open to the world.
+name: docs-made-easy
+services:
+  site:
+    build: ..
+    image: docs-made-easy
+    env_file: ../../.env
+    environment:
+      # Only for the computer where we build.
+      VOICE_URL: ''
+      ENGINE_ALLOW_LOCAL: ''
+      ENGINE_DATA: /data
+    volumes: ['data:/data']
+    init: true
+    stop_grace_period: 30s
+    restart: unless-stopped
+    logging: &log { driver: json-file, options: { max-size: 10m, max-file: '5' } }
+  door:
+    image: caddy:2
+    ports: ['80:80', '443:443', '443:443/udp']
+    # It gets our address and none of the keys.
+    environment:
+      SITE: ${SITE:?SITE is missing in docs/.env}
+    # Another Caddyfile has another number, and then the door is made anew.
+    labels: { rules: 'v${RULES:-0}' }
+    volumes: ['./Caddyfile:/etc/caddy/Caddyfile:ro', 'certificates:/data', 'settings:/config']
+    depends_on: { site: { condition: service_healthy } }
+    restart: unless-stopped
+    logging: *log
+volumes:
+  data:
+  certificates:
+  settings:

@@ -13,6 +13,8 @@
     "art": "node --env-file=.env pipeline/images.mjs",
     "frames": "node pipeline/frames.mjs",
     "voice": "node --env-file=.env pipeline/voice.mjs",
+    "studio": "node --env-file-if-exists=.env pipeline/studio.mjs",
+    "deploy": "node deploy/send.mjs",
     "docs": "node --env-file-if-exists=.env --import ./engine/node.mjs --no-warnings engine/cli.ts"
   },
   "dependencies": {

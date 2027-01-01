@@ -1,17 +1,19 @@
 import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import { Paper } from '@/components/Paper';
 import { own } from '@/pipeline/own.mjs';
 
 export const metadata: Metadata = { title: 'What we keep: Docs Made Easy' };
 
-export default function Page() {
+export default async function Page() {
+  await connection();
   return (
     <Paper title="What we keep about you">
       <h2>Without signing in</h2>
       <p>Your history stays in your browser. We give your browser a random number, so that your files and your own lessons find you again. To stop misuse, our server remembers your internet address for a while, in its memory only.</p>
       <h2>When you sign in</h2>
       <p>From Google we get your name, your email address and a number that stands for you there. We never see your password, and we get no access to your mail, files or chats.</p>
-      <p>In your account we keep which docs you opened, which lessons you finished and what you asked. One cookie keeps you signed in for 60 days. We use no cookies for advertising and we do not track you on other sites.</p>
+      <p>In your account we keep which docs you opened, which lessons you finished, where you stopped and what you asked. One cookie keeps you signed in for 60 days. We use no cookies for advertising and we do not track you on other sites.</p>
       <h2>Files you upload</h2>
       <p>We keep the text of the file and the lessons made from it. Only you can open them, and whoever uploads exactly the same file.</p>
       <h2>Questions you ask</h2>

@@ -1,0 +1,14 @@
+# Only what the site needs gets in. Keys, recordings and everything else stay outside, also files that somebody adds later.
+*
+!app
+!components
+!engine
+!lib
+!pipeline
+!public
+!teaching
+!instrumentation.ts
+!next.config.ts
+!package.json
+!package-lock.json
+!tsconfig.json

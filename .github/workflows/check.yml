@@ -24,3 +24,15 @@ jobs:
       - run: npm run test:server
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=high
+  # The image for the server, as far as it can be tried without a server: it is built, starts and answers.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t docs-made-easy .
+      - run: docker run -d --name site --init -p 5180:5180 docs-made-easy
+      - run: timeout 60 sh -c 'until [ "$(docker inspect -f "{{.State.Health.Status}}" site)" = healthy ]; do sleep 1; done' || { docker logs site; exit 1; }
+      - run: curl -fsS http://localhost:5180/api/health && curl -fsS -o /dev/null http://localhost:5180/ && curl -fsS -o /dev/null http://localhost:5180/pricing
+      - run: docker run --rm -e SITE=https://example.com -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
+      - run: echo 'SITE=https://example.com' > ../.env && docker compose --env-file ../.env -f deploy/compose.yml config -q

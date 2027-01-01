@@ -1,0 +1,9 @@
+# It gets the certificate for https by itself, and renews it.
+{$SITE} {
+	reverse_proxy site:5180 {
+		# Pages and apps stay on a line and hear every change at once.
+		flush_interval -1
+		# While a new version starts, visitors wait a moment and see no error.
+		lb_try_duration 30s
+	}
+}

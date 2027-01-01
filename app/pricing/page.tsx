@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import { Account } from '@/components/Account';
 import { Plans } from '@/components/Plans';
 
 export const metadata: Metadata = { title: 'Pricing: Docs Made Easy', description: 'Your first docs are free. Pay once for more, no subscription.' };
 
-export default function Page() {
+export default async function Page() {
+  await connection();
   const contact = process.env.CONTACT_EMAIL;
   return (
     <>
