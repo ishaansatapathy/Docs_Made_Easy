@@ -2,11 +2,13 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
-import { STYLE_IDS, styleOf, type Lang, type Style } from '@/lib/class/types';
+import { styleOf, type Lang, type Style } from '@/lib/class/types';
 import { call, note, saveNote, type Trouble } from '@/lib/course';
 import type { Doc } from '@/lib/me';
-import { PickLang, PickStyle } from './Player';
+import { speakerOf, type Speaker } from '@/lib/speakers';
+import { PickLang } from './Player';
 import { useHome } from './Shell';
+import { PickVoice } from './Voices';
 
 export interface Known { id: string; title: string; host: string; pages: number }
 const DAY = 86_400_000;
@@ -22,14 +24,14 @@ export function Docs({ link, known }: { link?: string; known: Known[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState(!!link);
   const [why, setWhy] = useState('');
-  const [how, setHow] = useState<{ style: Style; lang: Lang }>({ style: 'story', lang: 'en' });
+  const [how, setHow] = useState<{ style: Style; lang: Lang; who?: Speaker }>({ style: 'story', lang: 'en' });
   /** Whoever chooses a teacher here gets this one, also in docs that they had with another one before. */
   const [chosen, setChosen] = useState('');
   const others = known.filter((d) => !docs.some((m) => m.doc === d.id));
 
   useEffect(() => {
-    const was = note<{ style?: string; lang?: string }>('how', {});
-    setHow({ style: styleOf(was.style), lang: was.lang === 'hi' ? 'hi' : 'en' });
+    const was = note<{ style?: string; lang?: string; who?: string }>('how', {});
+    setHow({ style: styleOf(was.style), lang: was.lang === 'hi' ? 'hi' : 'en', who: speakerOf(was.who) });
   }, []);
   const choose = (what: Partial<typeof how>): void => {
     const now = { ...how, ...what };
@@ -71,7 +73,7 @@ export function Docs({ link, known }: { link?: string; known: Known[] }) {
       </section>
       <section className="taught">
         <h2>Your teacher</h2>
-        <div><PickStyle from={STYLE_IDS} style={how.style} pick={(style) => choose({ style })} /><PickLang lang={how.lang} pick={(lang) => choose({ lang })} /></div>
+        <div><PickVoice {...how} pick={(style, lang, who) => choose({ style, lang, ...(who ? { who } : {}) })} /><PickLang lang={how.lang} pick={(lang) => choose({ lang })} /></div>
       </section>
       {docs.length > 0 && (
         <table className="shelf-table">

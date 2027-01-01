@@ -1,7 +1,10 @@
+import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 
 /** A page that is only read. */
-export function Paper({ title, children }: { title: string; children: ReactNode }) {
+export async function Paper({ title, children }: { title: string; children: ReactNode }) {
+  // Our settings are read on the server that runs, not on the one that builds.
+  await connection();
   const contact = process.env.CONTACT_EMAIL;
   return (
     <>

@@ -72,7 +72,7 @@ export function Shell({ first, children }: { first: { me: Me; docs: Doc[] }; chi
   }, [look]);
   const forget = useCallback((d: Doc): void => {
     setNow((n) => ({ ...n, docs: n.docs.filter((x) => x.doc !== d.doc) }));
-    for (const kind of ['last', 'seen']) localStorage.removeItem(`${kind} ${d.doc}`);
+    for (const kind of ['last', 'mark', 'seen']) localStorage.removeItem(`${kind} ${d.doc}`);
     // If it did not work, it stands there again.
     void call(`/api/me/history?doc=${encodeURIComponent(d.doc)}`, { method: 'DELETE' }).then(look, look);
   }, [look]);

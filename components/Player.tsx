@@ -4,15 +4,23 @@ import type { gsap as GSAP } from 'gsap';
 import { buildLesson, isClose } from '@/lib/class/board';
 import { read, type Lang, type Lesson, type Style, type Timing } from '@/lib/class/types';
 import { calm, scroll, whileSeen } from '@/lib/motion';
+import { note, saveNote } from '@/lib/course';
+import { SLOW, SPEEDS } from '@/lib/pace';
+import { SPEAKERS, speakerOf, type Speaker } from '@/lib/speakers';
 import { Sprite, show, type SpriteName } from './Sprite';
 
 /** The ways of teaching, and the small picture beside the board: frames while the voice speaks, and while it is quiet. */
 export const STYLES: Record<Style, { name: string; label: string; how: string; photo: string; sprite: SpriteName; talk: number[]; rest: number }> = {
   story: { name: 'Hitesh', label: 'Hitesh’s style', how: 'A story from daily life first, then the real names.', photo: '/people/hitesh.webp', sprite: 'hitesh-bust', talk: [4, 5, 4, 7, 5, 6, 5, 4], rest: 0 },
   problem: { name: 'Piyush', label: 'Piyush’s style', how: 'The simplest way first, then what breaks, and why.', photo: '/people/piyush.webp', sprite: 'piyush-bust', talk: [1, 2, 5, 1, 2, 6, 5, 2], rest: 0 },
-  soft: { name: 'The soft voice', label: 'Soft voice', how: 'Calm and plain, one thought after the other.', photo: '/people/soft.webp', sprite: 'soft-bust', talk: [1, 3, 2, 1, 3, 1, 5, 3], rest: 0 },
+  soft: { name: 'The soft voice', label: 'More voices', how: 'Calm and plain, one thought after the other.', photo: '/people/soft.webp', sprite: 'soft-bust', talk: [1, 3, 2, 1, 3, 1, 5, 3], rest: 0 },
 };
-const LANGS: [Lang, string][] = [['en', 'English'], ['hi', 'Hinglish']];
+/** Who teaches: one of the two teachers, or the chosen voice of the calm lessons. */
+export function teacherOf(style: Style, who?: Speaker): (typeof STYLES)[Style] {
+  const { name, sprite, photo } = SPEAKERS.find((s) => s.id === speakerOf(who))!;
+  return style === 'soft' ? { ...STYLES.soft, name, label: name, sprite, photo } : STYLES[style];
+}
+export const LANGS: [Lang, string][] = [['en', 'English'], ['hi', 'Hinglish']];
 
 /** One button for each way of teaching. how: also say what is special about it. */
 export function PickStyle<S extends Style>({ style, pick, from, how = false }: { style: S; pick: (s: S) => void; from: readonly S[]; how?: boolean }) {
@@ -35,8 +43,9 @@ export function PickLang({ lang, pick }: { lang: Lang; pick: (l: Lang) => void }
   );
 }
 /** The teacher as a doodle, beside the board. */
-export function Face({ style, ref }: { style: Style; ref?: RefObject<HTMLDivElement | null> }) {
-  return <div className="player__face"><Sprite {...(ref ? { ref } : {})} name={STYLES[style].sprite} label={`${STYLES[style].name} as a doodle`} /></div>;
+export function Face({ style, who, ref }: { style: Style; who?: Speaker; ref?: RefObject<HTMLDivElement | null> }) {
+  const { name, sprite } = teacherOf(style, who);
+  return <div className="player__face"><Sprite key={sprite} {...(ref ? { ref } : {})} name={sprite} label={`${name} as a doodle`} /></div>;
 }
 
 const Full = createContext({ full: false, toggle: (): void => undefined });
@@ -92,6 +101,51 @@ export function FullButton() {
   );
 }
 
+/** Stops every lesson on the page, for example because somebody wants to ask something. */
+export const stopAll = (): void => void window.dispatchEvent(new CustomEvent('player'));
+/** Stops the lesson and goes to the field for questions. Also from the full screen. */
+export function AskButton() {
+  const { full, toggle } = useContext(Full);
+  const ask = (): void => {
+    stopAll();
+    if (full) toggle();
+    // The page has to be there again first.
+    setTimeout(() => {
+      const field = document.querySelector<HTMLInputElement>('.ask input');
+      field?.closest('.ask')?.scrollIntoView({ behavior: calm() ? 'instant' : 'smooth', block: 'center' });
+      field?.focus({ preventScroll: true });
+    }, full ? 500 : 0);
+  };
+  return <button type="button" className="player__skip player__ask" onClick={ask}>Ask</button>;
+}
+
+const PACE = 'pace';
+/** Whether the person wants it slow. Then the voice needs another recording. */
+export function useSlow(): boolean {
+  const [slow, setSlow] = useState(() => note<number>(PACE, 1) === SLOW);
+  useEffect(() => {
+    const look = (): void => setSlow(note<number>(PACE, 1) === SLOW);
+    window.addEventListener(PACE, look);
+    return () => window.removeEventListener(PACE, look);
+  }, []);
+  return slow;
+}
+/** How fast the person wants it, the same for every lesson. */
+function usePace(): [rate: number, name: string, next: () => void] {
+  const [rate, setRate] = useState(1);
+  useEffect(() => {
+    const look = (): void => setRate(note(PACE, 1));
+    look();
+    window.addEventListener(PACE, look);
+    return () => window.removeEventListener(PACE, look);
+  }, []);
+  const i = Math.max(0, SPEEDS.findIndex((s) => s.rate === rate));
+  return [SPEEDS.some((s) => s.rate === rate) ? rate : 1, (SPEEDS.find((s) => s.rate === rate) ?? SPEEDS[1]).name, () => {
+    saveNote(PACE, SPEEDS[(i + 1) % SPEEDS.length]!.rate);
+    window.dispatchEvent(new Event(PACE));
+  }];
+}
+
 /** Cuts a text into pieces that fit under the board, if possible where a sentence ends. Gives back where every piece begins. */
 function pieces(words: string[], room: number): number[] {
   const out = [0];
@@ -113,26 +167,32 @@ export interface PlayerProps {
   lesson: Lesson;
   time: Timing[];
   lang: Lang;
+  /** The chosen voice of a calm lesson. */
+  who?: Speaker;
   title: string;
   /** The recorded voice. Without one the lesson runs in silence, at the pace of the teacher. */
   audio?: string;
+  /** The voice speaks slowly in it by itself. */
+  slow?: boolean;
   /** Whether the person wants sound. Stays when another lesson is opened. */
   keepSound: RefObject<boolean>;
   /** What stands in the head of the player, and in the column on its left. */
   top: ReactNode;
   side?: ReactNode;
-  /** Gets a function that jumps to a step. */
-  jump?: RefObject<((step: number) => void) | null>;
-  /** How much of the lesson has been seen, from 0 to 1. Called when a step begins, and at the end. */
-  onSeen?: (share: number) => void;
+  /** Gets a function that jumps to a step, or without one goes on where it stopped. */
+  jump?: RefObject<((step?: number) => void) | null>;
+  /** How much of the lesson has been seen, from 0 to 1. Called when a step begins, and at the end. played: it really ran, and was not only shown as a finished picture. */
+  onSeen?: (share: number, played: boolean) => void;
+  /** The step to begin with, asked once: whoever changes the language goes on where they were. */
+  begin?: () => number;
 }
 
 /** Plays one lesson: the board draws itself while the words are said. Give it a key of its own for every lesson. */
-export function Player({ lesson, time, lang, title, audio, keepSound, top, side, jump, onSeen }: PlayerProps) {
+export function Player({ lesson, time, lang, who, title, audio, slow = false, keepSound, top, side, jump, onSeen, begin }: PlayerProps) {
   const said = lesson.steps.map((s) => read(lang === 'en' ? s.say.en : s.say.hi[0]).words);
   /** When the last word has been said. */
   const over = time.at(-1)!.end;
-  const face = STYLES[lesson.style];
+  const face = teacherOf(lesson.style, who);
   const room = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const head = useRef<HTMLDivElement>(null);
@@ -144,6 +204,11 @@ export function Player({ lesson, time, lang, title, audio, keepSound, top, side,
   const [step, setStep] = useState(0);
   const [sound, setSound] = useState(keepSound.current);
   const stepNow = useRef(0);
+  const [rate, pace, nextPace] = usePace();
+  /** How fast this recording has to run for the pace that is wanted. */
+  const run = slow ? rate / SLOW : rate;
+  const speed = useRef(run);
+  const played = useRef(false);
   /** The first time with sound it begins again: the start of a story is half of it. */
   const heard = useRef(false);
   const loud = (): boolean => !!audio && keepSound.current;
@@ -154,6 +219,7 @@ export function Player({ lesson, time, lang, title, audio, keepSound, top, side,
     if (!line) return;
     if (from !== undefined || line.time() >= over) line.time(from ?? 0);
     setOn(true);
+    played.current = true;
     // One player at a time: the others stop.
     window.dispatchEvent(new CustomEvent('player', { detail: room.current }));
     if (!loud() || !voice.current) {
@@ -164,8 +230,9 @@ export function Player({ lesson, time, lang, title, audio, keepSound, top, side,
     line.pause();
     voice.current.currentTime = line.time();
     voice.current.play().catch((e: Error) => {
-      // Pressed twice quickly is fine. No sound at all: the lesson goes on in silence.
-      if (e.name !== 'AbortError') quiet();
+      // Pressed twice quickly is fine. A browser only lets a page speak after the first click on it: then the lesson waits for that click. No sound at all: it goes on in silence.
+      if (e.name === 'NotAllowedError') pause();
+      else if (e.name !== 'AbortError') quiet();
     });
   };
   const pause = (): void => {
@@ -180,13 +247,18 @@ export function Player({ lesson, time, lang, title, audio, keepSound, top, side,
   };
 
   useEffect(() => {
+    speed.current = run;
+    tl.current?.timeScale(run);
+    if (voice.current) voice.current.defaultPlaybackRate = voice.current.playbackRate = run;
+  }, [run]);
+  useEffect(() => {
     let gone = false;
     let stop: (() => void) | undefined;
     let started = false;
     const speaker = voice.current;
-    if (jump) jump.current = (i) => play(time[i]?.start);
+    if (jump) jump.current = (i) => play(i === undefined ? undefined : time[i]?.start);
     const other = (e: Event): void => {
-      if ((e as CustomEvent<unknown>).detail !== room.current && tl.current?.isActive()) pause();
+      if ((e as CustomEvent<unknown>).detail !== room.current && (tl.current?.isActive() || (speaker && !speaker.paused))) pause();
     };
     window.addEventListener('player', other);
     let close = false;
@@ -197,9 +269,10 @@ export function Player({ lesson, time, lang, title, audio, keepSound, top, side,
       was?.kill();
       close = isClose(board);
       const line = (tl.current = buildLesson(board, lesson, time, lang));
+      line.timeScale(speed.current);
       line.eventCallback('onComplete', () => {
         setOn(false);
-        onSeen?.(1);
+        onSeen?.(1, played.current);
       });
       if (was) line.time(was.time());
       if (running) line.play();
@@ -217,7 +290,10 @@ export function Player({ lesson, time, lang, title, audio, keepSound, top, side,
     void Promise.all(['34px Excalifont', '550 34px "Hanken Grotesk Variable"', '28px "Comic Mono"'].map((f) => document.fonts.load(f))).then(() => {
       if (gone || !svg.current) return;
       draw(svg.current);
+      const from = begin?.() ?? 0;
+      const first = from ? (time[from]?.start ?? 0) : 0;
       if (calm()) tl.current!.progress(1);
+      else if (first) tl.current!.time(first);
       let wait = 0;
       let beat = 0;
       // Out of sight the lesson waits.
@@ -229,14 +305,14 @@ export function Player({ lesson, time, lang, title, audio, keepSound, top, side,
         // It begins as soon as the whole drawing can be seen. Behind a full screen or a question nothing begins.
         if (!started && !calm() && svg.current!.getBoundingClientRect().bottom < innerHeight + 30 && (!document.querySelector('.is-full') || room.current!.closest('.is-full')) && !document.querySelector('dialog[open]')) {
           started = true;
-          if (line.time() === 0) play();
+          if (Math.abs(line.time() - first) < 0.01) play();
         }
         if (loud() && speaker && !speaker.paused && Math.abs(speaker.currentTime - line.time()) > 0.07) line.time(speaker.currentTime);
         const t = line.time();
         const i = Math.max(0, time.findLastIndex((s) => t >= s.start - 0.05));
         if (i !== stepNow.current) {
           setStep((stepNow.current = i));
-          onSeen?.(i / time.length);
+          onSeen?.(i / time.length, played.current);
         }
         time.forEach((s, k) => (steps.current?.children[k] as HTMLElement | undefined)?.style.setProperty('--done', String(Math.min(1, Math.max(0, (t - s.start) / (s.end - s.start))))));
         // The words light up as they are said.
@@ -283,7 +359,7 @@ export function Player({ lesson, time, lang, title, audio, keepSound, top, side,
   };
 
   return (
-    <div className="player" ref={room}>
+    <div className="player" ref={room} data-on={on || undefined}>
       <header className="player__top">
         {top}
         {audio && (
@@ -298,9 +374,10 @@ export function Player({ lesson, time, lang, title, audio, keepSound, top, side,
       </header>
       <aside className="player__side">
         {side}
-        <Face style={lesson.style} ref={head} />
+        <Face style={lesson.style} {...(who ? { who } : {})} ref={head} />
       </aside>
       <svg ref={svg} className="player__svg" viewBox="0 0 1200 600" role="img" aria-label={`A dark board. The diagram for “${title}” draws itself while the voice explains it.`} />
+      <button type="button" suppressHydrationWarning className="player__pace" onClick={nextPace} aria-label={`Pace: ${pace.toLowerCase()}. Change it`} title="How fast it goes">{pace} pace</button>
       <FullButton />
       {audio && (
         <audio ref={voice} src={audio} preload="none"

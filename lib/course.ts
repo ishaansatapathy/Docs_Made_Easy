@@ -13,7 +13,7 @@ export interface Course {
   blocks?: number; held?: number; words?: number; failed?: number; chapters?: CourseChapter[];
 }
 export interface DocsText { id: string; title: string; url: string; words: number; pieces: { id: string; block: Block; path: string[] }[] }
-export type TalkState<T = Written> = { state: 'none' } | { /** It waits for the app of the person, like Claude Code. listens: the app takes it by itself. */ state: 'asked'; app: string; step: 'open' | 'taken' | 'fixing'; listens: boolean } | { state: 'writing'; steps: string[]; doing: 'waiting' | 'writing' | 'correcting' } | { state: 'ready'; talk: T } | { state: 'failed'; note?: string };
+export type TalkState<T = Written> = { state: 'none' } | { /** It waits for the app of the person, like Claude Code. listens: the app takes it by itself. */ state: 'asked'; app: string; step: 'open' | 'taken' | 'fixing'; listens: boolean; /** Its board is there already, in the other language. */ same?: boolean } | { state: 'writing'; steps: string[]; doing: 'waiting' | 'writing' | 'correcting' | 'retelling' } | { state: 'ready'; talk: T } | { state: 'failed'; note?: string };
 export type DoubtState = TalkState<Answered>;
 export type { DocsVoice, Voice };
 
