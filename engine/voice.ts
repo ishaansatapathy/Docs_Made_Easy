@@ -16,7 +16,8 @@ import { Recent } from './limits';
 import { aloud } from './aloud';
 import { spelled } from './hindi';
 import { hash, home, lessonOf, type LessonRow, type Store, type TalkRow } from './store';
-import { opened, speakThere } from './studio';
+import { rented } from './machine';
+import { opened, speakThere, waking } from './studio';
 import type { Written } from './write';
 
 export type Voice =
@@ -24,7 +25,8 @@ export type Voice =
   | { state: 'off' }
   /** Not recorded yet. may: what was agreed for the docs is enough for it. cost: the credits it takes, or at most takes if it is not written yet (guess). note: why the last try did not work. */
   | { state: 'none'; may: boolean; cost: number; guess?: true; note?: string }
-  | { state: 'recording' }
+  /** waking: the computer that speaks it is only just starting. That takes some minutes. */
+  | { state: 'recording'; waking?: true }
   | { state: 'ready'; audio: string; time: Timing[]; /** The voice speaks slowly in it. */ slow?: true };
 /** The voice for all lessons of some docs. */
 export type DocsVoice =
@@ -55,14 +57,17 @@ export async function scriptOf(store: Store, row: TalkRow, { slow = false, who }
 }
 const about = ({ style, lang, who, steps }: Script): number => cost({ style, lang, ...(who ? { who } : {}), steps: steps.map((s) => ({ shown: s, read: s })) });
 const recorded = (s: Script): Promise<Timing[] | undefined> => readFile(join(folder(), `${s.name}.json`), 'utf8').then((t) => (JSON.parse(t) as { time: Timing[] }).time).catch(() => undefined);
-/** Whether our own voices can speak now. */
-export const here = async (): Promise<boolean> => (FAR ? opened() : awake());
-const silent = async (store: Store, { style, lang, who }: Pick<Script, 'style' | 'lang' | 'who'>, credits = 1): Promise<boolean> => own(style, lang, who) ? !(await here()) : !process.env.ELEVENLABS_API_KEY || !speaks(style, lang) || (LIMIT < Infinity && (await store.counted(PAID)) + credits > LIMIT);
+/** Whether our own voices can speak now, or as soon as the rented computer is on. */
+export const here = async (): Promise<boolean> => (FAR ? opened() || rented() : awake());
+/** So many new lessons the rented computer may speak in a day. So nobody can keep it on all day and night. */
+const SPOKEN = 'lessons spoken';
+const enough = async (store: Store): Promise<boolean> => FAR && rented() && (await store.counted(SPOKEN)) >= Number(process.env.VOICE_LESSONS_PER_DAY || 100);
+const silent = async (store: Store, { style, lang, who }: Pick<Script, 'style' | 'lang' | 'who'>, credits = 1): Promise<boolean> => own(style, lang, who) ? !(await here()) || (await enough(store)) : !process.env.ELEVENLABS_API_KEY || !speaks(style, lang) || (LIMIT < Infinity && (await store.counted(PAID)) + credits > LIMIT);
 
 export async function voiceOf(store: Store, s: Script): Promise<Voice> {
   const time = await recorded(s);
   if (time) return { state: 'ready', audio: `/api/voice/${s.name}.mp3`, time, ...(s.slow ? { slow: true } : {}) };
-  if (running(`voice ${s.name}`)) return { state: 'recording' };
+  if (running(`voice ${s.name}`)) return { state: 'recording', ...(FAR && waking() ? { waking: true } : {}) };
   const credits = about(s);
   if (await silent(store, s, credits)) return { state: 'off' };
   const note = notes.get(s.name);
@@ -135,6 +140,7 @@ export function speak(store: Store, s: Script, once = false): Promise<unknown> {
       // Only our own voices know the sign for a space inside of a word.
       const read = (s.lang === 'hi' ? spelled(s.steps) : s.steps).map(aloud).map((t) => (ours ? t : t.replaceAll('·', '-')));
       const input = { style: s.style, lang: s.lang, ...(s.who ? { who: s.who } : {}), ...(s.slow ? { slow: true } : {}), steps: s.steps.map((shown, i) => ({ shown, read: read[i]! })) };
+      if (FAR && ours) await store.count(SPOKEN);
       const got = FAR && ours ? { ...(await speakThere({ ...input, name: s.name })), paid: 0 } : await record(input);
       paid = got.paid;
       await mkdir(folder(), { recursive: true });

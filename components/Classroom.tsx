@@ -344,7 +344,7 @@ function useVoice(what: Piece['what'], id: string, how: How, on: boolean, agreed
   if (now?.state === 'ready' && !quiet) return { piece, key: now.audio, sound: { audio: now.audio, time: now.time, ...(now.slow ? { slow: true } : {}) } };
   if (had?.of === of && (agreed || most) && !trouble && !why && (!now || now.state === 'recording' || next)) return { piece, key: had.key, sound: had.sound, button: <span className="player__sound is-on" role="status">{slow ? 'Slowing the voice down' : 'Changing the pace'}</span> };
   if (now?.state === 'ready') return { piece, key: '', button: <button type="button" className="player__sound" onClick={() => { sound.current = true; setSilent(''); }}>Play it with the voice</button> };
-  if (now?.state === 'recording' || next) return { piece, key: '', ...(quiet ? {} : { wait: () => setSilent(path) }), button: <span className="player__sound is-on" role="status">Recording the voice</span> };
+  if (now?.state === 'recording' || next) return { piece, key: '', ...(quiet ? {} : { wait: () => setSilent(path) }), button: <span className="player__sound is-on" role="status">{now?.state === 'recording' && now.waking ? 'The voice is waking up, about 4 minutes' : 'Recording the voice'}</span> };
   // The yes is noted, and the voice comes as soon as the lesson is written.
   if (!on) return { piece, key: '', ...(most ? { button: <span className="player__sound is-on">With a voice</span> } : {}) };
   // For a moment nobody knows whether there is a voice. Whoever wants one waits for the answer.
