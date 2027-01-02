@@ -168,6 +168,12 @@ test('a visitor cannot hide behind an invented address', () => {
   assert.equal(who('6.6.6.6, 1.2.3.4'), '1.2.3.4');
   assert.equal(who('2a01:db8:1:2:aaaa::1'), who('2a01:db8:1:2:bbbb:1:2:3'));
   assert.notEqual(who('2a01:db8:1:2::1'), who('2a01:db8:1:3::1'));
+  // At Railway another line is the sure one. Anywhere else everybody could write it.
+  const both = new Headers({ 'x-forwarded-for': '1.2.3.4', 'x-real-ip': '5.6.7.8' });
+  assert.equal(visitor(both), '1.2.3.4');
+  process.env.RAILWAY_ENVIRONMENT_ID = 'test';
+  assert.equal(visitor(both), '5.6.7.8');
+  delete process.env.RAILWAY_ENVIRONMENT_ID;
 });
 test('a full memory forgets what was not used for the longest time', () => {
   const m = new Recent<number>(2);

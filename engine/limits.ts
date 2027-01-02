@@ -111,9 +111,10 @@ export class Breaker {
   }
 }
 
-/** Who asks: the address that our own proxy has seen. It is the last one in the list, everything before it can be invented. */
+/** Who asks: the address that our own proxy has seen. It is the last one in the list, everything before it can be invented. Railway writes it into a line of its own, and there only that one is sure. */
 export function visitor(headers: Headers): string {
-  const ip = headers.get('x-forwarded-for')?.split(',').at(-1)?.trim().toLowerCase() || 'unknown';
+  const seen = process.env.RAILWAY_ENVIRONMENT_ID ? headers.get('x-real-ip') : headers.get('x-forwarded-for');
+  const ip = seen?.split(',').at(-1)?.trim().toLowerCase() || 'unknown';
   // One home has a whole block of the long addresses.
   return ip.includes(':') && !ip.includes('.') ? whole(ip).slice(0, 4).join(':') : ip;
 }
