@@ -1,0 +1,14 @@
+[Unit]
+Description=The voices of Docs Made Easy
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=USER
+WorkingDirectory=HOME/voice
+EnvironmentFile=HOME/voice/voice.env
+ExecStart=/bin/bash HOME/voice/site/deploy/voice/run.sh
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

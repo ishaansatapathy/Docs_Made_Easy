@@ -1,0 +1,9 @@
+[Unit]
+Description=Looks every five minutes whether this computer is on for nothing
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

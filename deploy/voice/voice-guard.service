@@ -1,0 +1,6 @@
+[Unit]
+Description=Turns this computer off if it is on for nothing
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash HOME/voice/site/deploy/voice/guard.sh HOME
