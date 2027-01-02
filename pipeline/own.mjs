@@ -7,7 +7,7 @@ const OURS = { story: { en: 'hitesh-en', hi: 'hitesh-hi' }, problem: { en: 'piyu
 /** The voices for the calm lessons that the lab really has. The names are in lib/speakers. */
 const SPEAKERS = [];
 /** Goes up when the voices were trained again, so that old sounds are not taken for new ones. */
-export const TRAINED = 3;
+export const TRAINED = 4;
 /** Our own voice for this way of teaching, if there is one. It costs nothing. who: the chosen voice of a calm lesson, else the first one. */
 export const own = (style, lang, who = 'asha') => ((OWN || FAR) && (style === 'soft' ? SPEAKERS.includes(who) && `${who}-${lang}` : OURS[style][lang])) || undefined;
 let seen = { at: 0, up: false };
