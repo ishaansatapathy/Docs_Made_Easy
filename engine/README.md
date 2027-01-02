@@ -7,7 +7,7 @@ A link or a file goes in, lessons come out: a voice that explains, and a board t
 3. **Write** (`prompt`, `ai`, `talk`, `write`): an AI gets the blocks of one lesson and one way of teaching from `teaching/`. It gives back what is said, and for every step a list of what is drawn.
 4. **Check** (`check`): plain rules, no AI. Is every block taught? Is every number and name from the docs? Can it be spoken and drawn? Mistakes go back to the writer, two times at most.
 5. **Draw** (`layout`, `widths`, `timing`): our own code finds the places, so nothing lies on something else. Everything appears on the word that names it.
-6. **Speak** (`voice`): our own voices speak it for nothing, whenever somebody has turned the voice on. They run as a program of their own (`VOICE_URL`, the voice lab on this computer while we build), because they need a graphics card. Online the site has none: see "The voices at home". It writes short names the way they are spoken (C, CLI, C++), speaks all steps of a lesson at once, listens to itself, says again what came out wrong, and gives the time of every word. If it does not run, there is no voice, and nothing is bought instead.
+6. **Speak** (`voice`): our own voices speak it for nothing, whenever somebody has turned the voice on. They run as a program of their own (`VOICE_URL`, the voice lab on this computer while we build), because they need a graphics card. Online the site has none: see "The voices at home". It writes short names the way they are spoken (C, CLI, C++), speaks up to eight parts of a lesson at once, listens to itself, says again what came out wrong, and gives the time of every word. If it does not run, there is no voice, and nothing is bought instead.
    Without `VOICE_URL` ElevenLabs speaks. That costs credits: recorded only if somebody has said yes, to this one lesson or to all lessons of the docs. Both show the credits first, and that number is never crossed. The total for docs stands in `voices` in the database.
 7. **Answer** (`doubt`): a question is looked up in the docs, and the answer is a short lesson from these places, with links to them. The writer also gets what was said until the lesson was stopped, so "why this and not that?" can be understood. Four buttons ask for the same step in another way: as a story, in code, as a diagram, or "what if?" (`lib/ways`). Docs often do not say why. Then the AI may say it from what it knows, and the page says that it did.
 
@@ -21,9 +21,9 @@ A link or a file goes in, lessons come out: a voice that explains, and a board t
 
 - **About 150 words a minute** (`lib/pace`), with all rests. In a lecture it is 200, but there every thought comes twice.
 - **The writer gets room**: more words for the same docs, and only one new idea in a step (`prompt`).
-- **The voice itself speaks slowly**: it was trained once more, only with passages where the teachers take their time. What is still missing goes into the vowels, like a person does it: a "k" or "t" keeps its length, and so does every silence (`slower` in `flow`).
-- **Every sentence is finished before the next one begins** (`flow` in the voice lab), and goes on from the one before. So the lab knows where a sentence is over, and says it (`rests`). Only there `rested` in `pipeline/record` puts more silence in, after a sentence, a question and a step. Never look for quiet places in the sound for that: in "packet" there is one before the k.
-- **The person chooses** slow, normal or fast. Voice and board change together. Slow is a recording of its own (`pace=slow`), in which the voice takes more time for every word. Until it is there, the lesson runs on in the recording it has. Fast is the normal recording, played faster.
+- **The voice is lively** (`vox` in the voice lab): VoxCPM2, which has learned from the lectures. In front of every part stands a clip in which the teacher is in a good mood, and four of them take turns. That is where the feeling comes from.
+- **The lab knows where a sentence is over**, and says it (`rests`): it knows the words, and hears when every one of them begins. Only there `rested` in `pipeline/record` puts more silence in, after a sentence, a question and a step. Never look for quiet places in the sound for that: in "packet" there is one before the k.
+- **The person chooses** slow, normal or fast. Voice and board change together. Slow is a recording of its own (`pace=slow`): the same sound, only stretched, so it is there in seconds once the normal one is. Until it is there, the lesson runs on in the recording it has. Fast is the normal recording, played faster.
 - `MANNER` in `voice` goes up when the rests change: then every lesson is mixed again from the kept sound, without the graphics card. `TRAINED` in `pipeline/own` goes up when the voices change: then everything is spoken again.
 - **Short forms are spoken in full** (`aloud`): `req.body` is "request dot body", `useState` is "use state", `/users/:id` is "slash users slash I D". The page still shows the code as it is.
 
@@ -108,7 +108,7 @@ Nobody asks "is it ready yet?" again and again. Whoever waits holds one line, an
 
 ## Limits
 
-- `limits`: how much new work one visitor may start. Opening what is saved is always free. It trusts the last address in `x-forwarded-for`, so online there has to be a proxy in front.
+- `limits`: how much new work one visitor may start. Opening what is saved is always free. It trusts the last address in `x-forwarded-for`, so online there has to be a proxy in front. At Railway it takes `x-real-ip`.
 - `jobs`: at most 8 lessons, 3 docs and 3 voices at the same time, all others wait in line.
 - The daily limits stand in the database, so a restart does not reset them.
 
@@ -138,6 +138,18 @@ One server with 2 GB of memory and Ubuntu is enough: the site in one image, and 
 
 The pictures are not on GitHub, so they are sent from this computer. Keys are never sent, and the command says which one is missing.
 
+### At Railway
+
+Good for the beginning: no server to look after, and `https` is there by itself. The plan "Hobby" is enough.
+
+1. A new, empty project, and in it an empty service. Region: the one next to the database. It gets a disk (volume) at `/data`: there the recordings stay when a new version comes. Without it they are gone every time.
+2. Variables of the service: `SITE`, `DATABASE_URL`, `GOOGLE_ID`, `GOOGLE_SECRET` and `VOICE_KEY`, and for selling the live keys of Razorpay and `RAZORPAY_HOOK`. Leave `PORT` and `VOICE_URL` out.
+3. Settings: the health check at `/api/health`, one replica, "Generate Domain" or an own one. That address is `SITE`. Under the usage of the workspace a limit, so that no bill can surprise.
+4. On this computer once: `npm i -g @railway/cli`, `railway login`, and `railway link` in this folder.
+5. `npm run deploy -- railway` sends the site. The same command brings every new version.
+
+Do not connect the service to GitHub: the pictures and the recordings of the home page are not there, and the site would come up without them.
+
 ## The voices at home
 
 `npm run studio -- https://<our address>` on the computer with the voice lab asks the site for lessons to speak, and brings back the recordings (`studio`, `pipeline/studio`).
@@ -145,6 +157,26 @@ The pictures are not on GitHub, so they are sent from this computer. Keys are ne
 - **Nothing at home is open to the internet**: the computer calls the site, never the other way round. Both have to know the same `VOICE_KEY`.
 - **If it is switched off**, new lessons have no voice for that time, and the page does not offer one. What was recorded once is on the server and always plays.
 - **More than one** may run at the same time. If one goes away in the middle, another one gets its lesson.
+
+## The voices on a rented computer
+
+So that no computer at home has to be on: one at AWS with a graphics card (`g6.xlarge`). It costs about a dollar for every hour it is on, so it is only on when somebody needs it.
+
+- **On**: when a lesson waits for its voice and nobody is there to speak it, the site turns the computer on (`machine`). Until it speaks, the page says that the voice is waking up. That takes some minutes, and only for the first new lesson: the next one is prepared while this one is watched.
+- **Off**: after ten minutes without work it turns itself off (`deploy/voice/run.sh`). Every five minutes a guard looks whether it is on for nothing, and after eight hours it goes off in any case (`guard.sh`).
+- **Not for ever**: more than 100 new lessons in a day get no voice (`VOICE_LESSONS_PER_DAY`). What is recorded always plays.
+- **A key that can do one thing**: turn on this one computer. Nothing else, so a stolen one cannot run up a bill.
+
+How to get one:
+
+1. EC2, launch an instance: Ubuntu 24.04, `g6.xlarge`, 40 GB of gp3, a key pair for SSH, and port 22 only from the own address. "Shutdown behavior" has to be **Stop**.
+2. `npm run deploy -- voice https://<our address> ubuntu@<its address>` sends the voices and sets everything up. `VOICE_KEY` in `.env` and on the site have to be the same.
+3. IAM, a user without access to the console, with only this policy, and an access key for it:
+   `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"ec2:StartInstances","Resource":"arn:aws:ec2:<region>:<account>:instance/<i-...>"}]}`
+4. On the site the variables `VOICE_MACHINE` (`<region> <i-...>`, with a space), `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
+5. When it works, close port 22.
+
+Whoever works on it writes `touch ~/voice/stay` there. Then it stays on for three hours.
 
 ## More than one server
 
