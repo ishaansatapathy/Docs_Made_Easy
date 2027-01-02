@@ -1,5 +1,6 @@
 // The studio: speaks the lessons of the site with the graphics card of this computer. It asks the site for work, so nothing here has to be open to the internet.
 //   npm run studio -- https://example.com
+//   npm run studio -- https://example.com --idle 10    ends after ten minutes without work, for a rented computer that is turned off then
 // Needs the voice lab on this computer (it can be started and stopped at any time), ffmpeg, and in .env the same VOICE_KEY that the site has.
 import { pathToFileURL } from 'node:url';
 import { awake } from './own.mjs';
@@ -11,16 +12,16 @@ const wait = (ms, signal) => new Promise((ok) => {
 });
 const now = () => new Date().toLocaleTimeString('en-GB');
 
-/** Works until signal ends it. every: so often it says that it is still speaking. */
-export async function studio({ site, key, signal, say = console.log, every = 15_000 }) {
+/** Works until signal ends it. every: so often it says that it is still speaking. idle: after so long without work it ends by itself. All in milliseconds. */
+export async function studio({ site, key, signal, say = console.log, every = 15_000, idle = Infinity }) {
   const send = (path, init = {}) => fetch(new URL(`/api/studio${path}`, site), { method: 'POST', ...init, headers: { authorization: `Bearer ${key}`, ...init.headers }, signal: AbortSignal.any([AbortSignal.timeout(120_000), ...(signal ? [signal] : [])]) });
   const tell = (name, what = {}) => send(`/${name}`, { headers: { 'content-type': 'application/json' }, body: JSON.stringify(what) });
-  let [state, tries] = ['', 0];
+  let [state, tries, last] = ['', 0, Date.now()];
   const is = (text) => {
     if (text !== state) say(`${now()} ${text}`);
     state = text;
   };
-  while (!signal?.aborted) {
+  while (!signal?.aborted && Date.now() - last < idle) {
     // As long as the lab is closed we do not ask. So the site knows that nobody can speak.
     if (!(await awake())) {
       is('The voice lab is not running. Waiting for it.');
@@ -63,6 +64,7 @@ export async function studio({ site, key, signal, say = console.log, every = 15_
       await tell(order.name, { wrong: String(e.message) }).catch(() => undefined);
     } finally {
       clearInterval(sign);
+      last = Date.now();
     }
   }
 }
@@ -75,5 +77,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (site.startsWith('http://') && !['localhost', '127.0.0.1'].includes(new URL(site).hostname)) throw new Error('Only over https.');
   const end = new AbortController();
   process.once('SIGINT', () => end.abort());
-  await studio({ site, key, signal: end.signal });
+  const idle = process.argv.indexOf('--idle');
+  await studio({ site, key, signal: end.signal, ...(idle > 0 ? { idle: Number(process.argv[idle + 1]) * 60_000 } : {}) });
 }

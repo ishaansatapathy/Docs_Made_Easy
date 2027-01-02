@@ -106,6 +106,12 @@ test('if a studio goes away, another one gets its lesson, and nobody waits for e
   await gone;
   assert.equal(opened(), false);
 });
+test('on a rented computer the program ends by itself when nobody needs it', async () => {
+  const { studio } = await import('../pipeline/studio.mjs');
+  const began = Date.now();
+  await studio({ site: `http://127.0.0.1:${(site.address() as AddressInfo).port}`, key: KEY, say: () => undefined, idle: 400 });
+  assert.ok(Date.now() - began >= 400 && Date.now() - began < 9000);
+});
 test('the program from home speaks a lesson of the site', async () => {
   const said: string[] = [];
   const env: NodeJS.ProcessEnv = { ...process.env, VOICE_URL: lab.url, VOICE_KEY: KEY };
